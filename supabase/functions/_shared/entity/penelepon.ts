@@ -3,10 +3,15 @@
 // `08…` atau `+628…`, 10–13 digit setelah dinormalkan ke awalan 0.
 const POLA_NOMOR_TELEPON = /^08\d{8,11}$/;
 
-/** Mengembalikan nomor dalam bentuk `08…`, atau null bila formatnya tidak valid. */
+// Awalan seluler operator Indonesia, sama dengan POLA_NOMOR_SELULER di voice-gateway/eskalasi.mjs. POLA_NOMOR_TELEPON
+// tetap dipakai penyamaran: nomor apa pun berawalan 08 disamarkan, termasuk yang awalannya tidak dikenal.
+// ponytail: daftar awalan tetap; tambahkan bila operator menerbitkan awalan baru.
+const POLA_NOMOR_SELULER = /^08(?:1[1-9]|2[1-3]|3[1-38]|5[1-9]|7[78]|8[1-9]|9[5-9])\d{6,9}$/;
+
+/** Mengembalikan nomor dalam bentuk `08…`, atau null bila formatnya tidak valid atau awalannya bukan nomor seluler. */
 export function normalkanNomorTelepon(masukan: string): string | null {
   const nomor = masukan.replace(/[\s-]/g, '').replace(/^\+62/, '0');
-  return POLA_NOMOR_TELEPON.test(nomor) ? nomor : null;
+  return POLA_NOMOR_SELULER.test(nomor) ? nomor : null;
 }
 
 // Angka dalam kata, seperti nomorTeleponDariUcapan di voice-gateway/eskalasi.mjs.

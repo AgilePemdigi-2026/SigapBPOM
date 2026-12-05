@@ -21,7 +21,7 @@ import {
 import { GerbangPengaduanSupabase, GerbangPengaduanTiruan } from './layananPengaduan.mjs';
 import {
   PESAN_BUTUH_PETUGAS, PESAN_MINTA_ULANG_TELEPON, PembatasTiket, PenerbitTiketSupabase, PenerbitTiketTiruan, butuhPetugas, mintaUlangTelepon,
-  pertanyaanBaruSaatEskalasi,
+  pertanyaanBaruSaatEskalasi, PESAN_KONFIRMASI_ULANG, PESAN_NOMOR_DIKOREKSI, jawabanKonfirmasi, pesanKonfirmasiNomor,
   nomorTeleponDariUcapan, pesanTiketEskalasi,
 } from './eskalasi.mjs';
 import { PelaporPanggilanSupabase, PelaporPanggilanTiruan, PemantauPanggilan, TAHAP } from './panggilanAktif.mjs';
@@ -449,7 +449,7 @@ async function giliran(req, res, url) {
           throw e;
         }
         // Tiket tetap terbit walau penelepon sudah memutus; hanya render suaranya yang dilewati.
-        const suara = hasil.tiket ? (batal.signal.aborted ? null : terbitkanTokenSuara(hasil.jawaban, ip)) : hasil.suara;
+        const suara = hasil.tiket || hasil.bacaNomor ? (batal.signal.aborted ? null : terbitkanTokenSuara(hasil.jawaban, ip)) : hasil.suara;
         console.info(JSON.stringify({ ev: 'pengaduan', tahap: hasil.tahap, kurang: hasil.kurang, stt_ms: tStt }));
         pantau.tahap(id, TAHAP.MENJAWAB);
         ucapkan(hasil.jawaban, suara);
@@ -481,7 +481,7 @@ async function giliran(req, res, url) {
       }
       if (pertanyaanEskalasi !== null || (riwayat.layanan(id) !== 2 && butuhPetugas(transkrip))) {
         tulis({ jenis: 'transkrip', transkrip });
-        let jawaban, suara, tiket = null;
+        let jawaban, suara, tiket = null, tahap;
         if (pertanyaanEskalasi === null) {
           riwayat.mulaiEskalasi(id, transkrip);
           riwayat.tambah(id, 'user', transkrip);
@@ -494,9 +494,14 @@ async function giliran(req, res, url) {
           jawaban = PESAN_BUTUH_PETUGAS;
           suara = '/voice/statis/butuh-petugas';
         } else {
-          const nomorTelepon = nomorTeleponDariUcapan(transkrip);
+          // Nomor yang terdengar dibacakan ulang dulu; tiket terbit setelah penelepon membenarkannya (masukan dosen
+          // 5 Desember 2026). Penelepon boleh langsung menyebut nomor lain sebagai koreksi.
+          const nomorTunggu = riwayat.nomorEskalasi(id);
+          const nomorBaru = nomorTeleponDariUcapan(transkrip);
+          const jawab = nomorTunggu && !nomorBaru ? jawabanKonfirmasi(transkrip) : null;
+          const nomorTelepon = jawab === 'ya' ? nomorTunggu : null;
           // Nomor telepon tidak masuk riwayat yang dikirim ke AI.
-          riwayat.tambah(id, 'user', nomorTelepon ? '(menyebutkan nomor telepon)' : transkrip);
+          riwayat.tambah(id, 'user', nomorBaru ? '(menyebutkan nomor telepon)' : nomorTunggu ? '(menjawab konfirmasi nomor telepon)' : transkrip);
           if (nomorTelepon) {
             // Status eskalasi dan kuota diambil sebelum await, jadi giliran serentak pada panggilan yang sama
             // tidak bisa menerbitkan tiket kedua. Bila penerbitan gagal, keduanya dikembalikan.
@@ -510,23 +515,38 @@ async function giliran(req, res, url) {
               tiket = await penerbitTiket.terbitkan({ percakapanId: id, nomorTelepon, pertanyaan: pertanyaanEskalasi });
             } catch (e) {
               pembatasTiket.batalkan(id, ip, nomorTelepon);
+              // Nomor yang sudah dibenarkan tetap menunggu, jadi "ya" berikutnya mengulang penerbitan.
               riwayat.mulaiEskalasi(id, pertanyaanEskalasi);
+              riwayat.tungguKonfirmasiNomor(id, nomorTelepon);
               throw e;
             }
             jawaban = pesanTiketEskalasi(tiket);
             // Tiket tetap terbit walau penelepon sudah memutus; hanya render suaranya yang dilewati.
             suara = batal.signal.aborted ? null : terbitkanTokenSuara(jawaban, ip);
+            tahap = 'tiket';
+          } else if (nomorBaru) {
+            riwayat.tungguKonfirmasiNomor(id, nomorBaru);
+            jawaban = pesanKonfirmasiNomor(nomorBaru);
+            suara = batal.signal.aborted ? null : terbitkanTokenSuara(jawaban, ip);
+            tahap = 'konfirmasi_telepon';
+          } else if (nomorTunggu && jawab === 'tidak') {
+            riwayat.tungguKonfirmasiNomor(id, null);
+            [jawaban, suara, tahap] = [PESAN_NOMOR_DIKOREKSI, '/voice/statis/telepon-koreksi', 'koreksi_telepon'];
+          } else if (nomorTunggu) {
+            [jawaban, suara, tahap] = [PESAN_KONFIRMASI_ULANG, '/voice/statis/konfirmasi-ulang', 'konfirmasi_ulang'];
           } else {
-            // Penjelasan bila angka terdengar tetapi bukan nomor yang sah (kurang, kelebihan, atau bukan 08).
+            // Penjelasan bila angka terdengar tetapi bukan nomor yang sah (kurang, kelebihan, bukan 08, atau bukan seluler).
             const ulang = mintaUlangTelepon(transkrip);
             jawaban = ulang.pesan;
             suara = `/voice/statis/${ulang.suara}`;
+            tahap = 'ulang_telepon';
           }
         }
         // Setelah nomor tiket dibacakan, agen menawarkan bantuan lagi (sama seperti tiket pengaduan). Tawaran ikut tercatat
         // di riwayat agar "tidak, terima kasih" menutup panggilan lewat inginMenutup; pesan tiketnya tetap sama dengan kamus.
-        riwayat.tambah(id, 'assistant', tiket ? `${jawaban} ${PESAN_TAWARAN_PENUTUP}` : jawaban);
-        console.info(JSON.stringify({ ev: 'eskalasi', tahap: tiket ? 'tiket' : pertanyaanEskalasi === null ? 'minta_telepon' : 'ulang_telepon', stt_ms: tStt }));
+        // Pembacaan ulang nomor tidak masuk riwayat model karena memuat nomor penelepon.
+        riwayat.tambah(id, 'assistant', tiket ? `${jawaban} ${PESAN_TAWARAN_PENUTUP}` : tahap === 'konfirmasi_telepon' ? '(membacakan ulang nomor telepon)' : jawaban);
+        console.info(JSON.stringify({ ev: 'eskalasi', tahap: tahap ?? 'minta_telepon', stt_ms: tStt }));
         pantau.tahap(id, TAHAP.MENJAWAB);
         ucapkan(jawaban, suara);
         if (tiket) ucapkan(PESAN_TAWARAN_PENUTUP, '/voice/statis/tawaran-penutup');

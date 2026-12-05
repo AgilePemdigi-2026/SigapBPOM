@@ -104,7 +104,16 @@ test('req_4_7 server: profil lokal 500 mengucapkan PESAN_LOKAL_MATI, tiket ESK t
   assert.deepEqual(kalimat(baris).map((b) => [b.teks, b.suara]), [[PESAN_LOKAL_MATI, '/voice/statis/lokal-mati']]);
   assert.equal(baris.at(-1).jenis, 'selesai');
 
-  const tiket = await giliran(url, { id, teks: '081234567890' });
+  // Nomor dibacakan ulang dulu; tiket terbit setelah penelepon membenarkannya.
+  assert.match(kalimat(await giliran(url, { id, teks: '081234567890' }))[0].teks, /^Nomor telepon Anda nol delapan satu dua/);
+  // Jawaban ragu ditanya ulang, "tidak" meminta nomor lagi; tiket belum terbit di keduanya.
+  const ragu = await giliran(url, { id, teks: 'hmm' });
+  assert.deepEqual(kalimat(ragu).map((b) => b.suara), ['/voice/statis/konfirmasi-ulang']);
+  const salah = await giliran(url, { id, teks: 'tidak, salah' });
+  assert.deepEqual(kalimat(salah).map((b) => b.suara), ['/voice/statis/telepon-koreksi']);
+  assert.equal(salah.at(-1).tiket, null);
+  await giliran(url, { id, teks: '085733334444' });
+  const tiket = await giliran(url, { id, teks: 'ya, benar' });
   assert.match(kalimat(tiket)[0].teks, /^Nomor tiket Anda ESK-\d{8}-\d{4}\./);
   assert.match(tiket.at(-1).tiket, /^ESK-\d{8}-\d{4}$/);
 
@@ -124,7 +133,9 @@ test('req_4_7 server: jawaban lokal kosong dihitung gagal, bukan "belum bisa men
   tiruan.mode = 'kosong';
   const baris = await tanya(url, id);
   assert.deepEqual(kalimat(baris).map((b) => b.teks), [PESAN_LOKAL_MATI]);
-  const tiket = await giliran(url, { id, teks: '081234567890' });
+  // Nomor dibacakan ulang dulu; tiket terbit setelah penelepon membenarkannya.
+  assert.match(kalimat(await giliran(url, { id, teks: '081234567890' }))[0].teks, /^Nomor telepon Anda nol delapan satu dua/);
+  const tiket = await giliran(url, { id, teks: 'ya, benar' });
   assert.match(tiket.at(-1).tiket, /^ESK-\d{8}-\d{4}$/);
   const kesehatan = await fetch(`${url}/voice/kesehatan`).then((r) => r.json());
   assert.equal(kesehatan.data.hermes.sehat, false);
@@ -147,7 +158,9 @@ test('req_4_7 server: mode lokal tanpa HERMES_LOKAL_URL mengucapkan PESAN_LOKAL_
   const id = randomUUID();
   const baris = await tanya(url, id);
   assert.deepEqual(kalimat(baris).map((b) => [b.teks, b.suara]), [[PESAN_LOKAL_MATI, '/voice/statis/lokal-mati']]);
-  const tiket = await giliran(url, { id, teks: '081234567890' });
+  // Nomor dibacakan ulang dulu; tiket terbit setelah penelepon membenarkannya.
+  assert.match(kalimat(await giliran(url, { id, teks: '081234567890' }))[0].teks, /^Nomor telepon Anda nol delapan satu dua/);
+  const tiket = await giliran(url, { id, teks: 'ya, benar' });
   assert.match(tiket.at(-1).tiket, /^ESK-\d{8}-\d{4}$/);
   const kesehatan = await fetch(`${url}/voice/kesehatan`).then((r) => r.json());
   assert.equal(kesehatan.data.hermes.sehat, false);

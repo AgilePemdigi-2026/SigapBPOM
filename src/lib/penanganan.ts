@@ -108,6 +108,12 @@ export async function tandaiSudahDihubungi(penanganan: PenangananController, noT
   return jalankan(noTiket, () => penanganan.tandaiSudahDihubungi(noTiket));
 }
 
+/** Nomor pelapor tidak terdaftar di WhatsApp dan tidak bisa ditelepon (masukan dosen 5 Desember 2026). */
+export async function tandaiNomorTidakValid(penanganan: PenangananController, noTiket: unknown): Promise<HasilPenanganan> {
+  if (!noTiketSah(noTiket)) return DITOLAK;
+  return jalankan(noTiket, () => penanganan.tandaiNomorTidakValid(noTiket));
+}
+
 /** Kontak pelapor untuk halaman detail tiket; null bila nomor tiket tidak sah atau gagal dibaca (panel memakai nomor tersamar). */
 export async function ambilKontakPelapor(penanganan: PenangananController, noTiket: unknown): Promise<KontakPelapor | null> {
   if (!noTiketSah(noTiket)) return null;

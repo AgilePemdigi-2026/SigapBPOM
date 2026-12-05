@@ -1,6 +1,9 @@
 // Control UC-02 Menyampaikan Pengaduan Produk di Voice Gateway (REQ-2.1, REQ-2.2, REQ-2.3, REQ-2.4, REQ-2.5, BR-1).
 // Nama kelas mengikuti class diagram SRS. Tanpa I/O langsung: layanan eksternal lewat interface agar bisa diuji dengan `node --test`.
-import { PESAN_MINTA_ULANG_TELEPON, PESAN_NOMOR_SALAH, masalahNomorTelepon, nomorTeleponDariUcapan } from './eskalasi.mjs';
+import {
+  PESAN_KONFIRMASI_ULANG, PESAN_MINTA_ULANG_TELEPON, PESAN_NOMOR_DIKOREKSI, PESAN_NOMOR_SALAH, SUARA_KONFIRMASI, jawabanKonfirmasi,
+  masalahNomorTelepon, nomorSeluler, nomorTeleponDariUcapan, pesanKonfirmasiNomor,
+} from './eskalasi.mjs';
 // Impor melingkar dengan percakapan.mjs aman: PESAN_TAWARAN_PENUTUP hanya dibaca saat giliran berjalan, bukan saat modul dimuat.
 import { PESAN_TAWARAN_PENUTUP } from './percakapan.mjs';
 
@@ -58,6 +61,7 @@ export const SUARA_PENGADUAN = Object.freeze(Object.fromEntries([
     .filter((k) => k.length >= 2)
     .map((k) => [promptDataKurang(k).suara, promptDataKurang(k).pesan]),
   ...Object.values(PESAN_NOMOR_SALAH).map(({ suara, pesan }) => [suara, pesan]),
+  ...Object.entries(SUARA_KONFIRMASI),
 ]));
 
 const PANJANG_MAKS = { namaProduk: 200, kronologi: 4000, namaPelapor: 100 };
@@ -68,7 +72,7 @@ const SESI_PENGADUAN_MAKS = 500;
 /** Nomor telepon Indonesia `08…` (10–13 digit), dari `08…`, `62…`, atau `+62…`. Aturan sama dengan entity penelepon. */
 export function validasiNomorTelepon(masukan) {
   const nomor = String(masukan ?? '').replace(/[\s-]/g, '').replace(/^\+?62/, '0');
-  return /^08\d{8,11}$/.test(nomor) ? nomor : null;
+  return nomorSeluler(nomor);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -433,7 +437,7 @@ export class PengaduanController {
       const korban = [...this.sesi].find(([, v]) => v.tiket !== null)?.[0] ?? this.sesi.keys().next().value;
       this.sesi.delete(korban);
     }
-    this.sesi.set(id, { data: {}, ditanya: null, tiket: null, janji: null, ulang: false });
+    this.sesi.set(id, { data: {}, ditanya: null, tiket: null, janji: null, ulang: false, nomorBenar: false });
   }
 
   /** Penelepon kembali ke menu atau memilih layanan lain: alur pengaduan dibuang. Tiket yang sudah terbit tetap diingat. */
@@ -465,17 +469,36 @@ export class PengaduanController {
   async tangani(id, ucapan, { ip = '' } = {}) {
     const s = this.sesi.get(id);
     if (!s) throw new Error('pengaduan belum dimulai');
-    const kurangSebelum = FIELD_PENGADUAN.filter((f) => s.data[f] === undefined);
-    const diperoleh = await this.ekstraktor.ekstrak(ucapan, { ditanya: s.ditanya, kurang: kurangSebelum, data: { ...s.data } });
-    // Ucapan setelah tiket terbit (juga giliran serentak yang tiketnya terbit selama ekstraksi) tidak dicatat di mana pun,
-    // jadi tidak boleh dijawab seolah pengaduannya tercatat.
     if (s.tiket !== null) return { lengkap: false, sudahBertiket: true, jawaban: PESAN_BATAS_PERCAKAPAN };
-    for (const f of FIELD_PENGADUAN) {
-      if (s.data[f] !== undefined || diperoleh?.[f] === undefined) continue;
-      const nilai = f === 'nomorTelepon' ? validasiNomorTelepon(diperoleh[f]) : String(diperoleh[f]).trim();
-      if (nilai) s.data[f] = nilai;
+    if (s.ditanya === 'konfirmasiNomor') {
+      // Jawaban atas pembacaan ulang nomor tidak diekstrak sebagai data pengaduan, kecuali penelepon langsung menyebut nomor lain.
+      const nomorLain = nomorTeleponDariUcapan(ucapan);
+      const jawab = nomorLain ? null : jawabanKonfirmasi(ucapan);
+      if (nomorLain) s.data.nomorTelepon = nomorLain;
+      else if (jawab === null) return { lengkap: false, kurang: [], jawaban: PESAN_KONFIRMASI_ULANG, suara: 'konfirmasi-ulang' };
+      else if (jawab === 'tidak') {
+        delete s.data.nomorTelepon;
+        s.ditanya = 'nomorTelepon';
+        return { lengkap: false, kurang: ['nomorTelepon'], jawaban: PESAN_NOMOR_DIKOREKSI, suara: 'telepon-koreksi' };
+      } else s.nomorBenar = true;
+    } else {
+      const kurangSebelum = FIELD_PENGADUAN.filter((f) => s.data[f] === undefined);
+      const diperoleh = await this.ekstraktor.ekstrak(ucapan, { ditanya: s.ditanya, kurang: kurangSebelum, data: { ...s.data } });
+      // Ucapan setelah tiket terbit (juga giliran serentak yang tiketnya terbit selama ekstraksi) tidak dicatat di mana pun,
+      // jadi tidak boleh dijawab seolah pengaduannya tercatat.
+      if (s.tiket !== null) return { lengkap: false, sudahBertiket: true, jawaban: PESAN_BATAS_PERCAKAPAN };
+      for (const f of FIELD_PENGADUAN) {
+        if (s.data[f] !== undefined || diperoleh?.[f] === undefined) continue;
+        const nilai = f === 'nomorTelepon' ? validasiNomorTelepon(diperoleh[f]) : String(diperoleh[f]).trim();
+        if (nilai) s.data[f] = nilai;
+      }
     }
     const kurang = FIELD_PENGADUAN.filter((f) => s.data[f] === undefined);
+    // Nomor yang baru terdengar dibacakan ulang dulu (masukan dosen 5 Desember 2026), sebelum data lain ditanyakan.
+    if (s.data.nomorTelepon && !s.nomorBenar) {
+      s.ditanya = 'konfirmasiNomor';
+      return { lengkap: false, kurang, jawaban: pesanKonfirmasiNomor(s.data.nomorTelepon), suara: null, bacaNomor: true };
+    }
     if (kurang.length > 0) {
       // Penelepon sudah mencoba menyebut nomor tetapi ditolak: jelaskan salahnya (kurang angka, kelebihan, bukan 08) dulu.
       const cobaNomor = kurang.includes('nomorTelepon') && (s.ditanya === 'nomorTelepon' || POLA_KATA_NOMOR.test(ucapan) || POLA_DERET_ANGKA.test(ucapan));
@@ -554,8 +577,11 @@ export async function prosesGiliranPengaduan({ pengaduan, riwayat, id, ucapan, i
     riwayat.tambah(id, 'assistant', `${hasil.jawaban} ${PESAN_TAWARAN_PENUTUP}`);
     return { jawaban: hasil.jawaban, tiket: hasil.tiket, suara: null, tahap: 'tiket', tawaran: PESAN_TAWARAN_PENUTUP };
   }
-  riwayat.tambah(id, 'assistant', hasil.jawaban ?? '');
+  // Pembacaan ulang nomor tidak masuk riwayat model: nomornya ada di jawaban.
+  riwayat.tambah(id, 'assistant', hasil.bacaNomor ? '(membacakan ulang nomor telepon)' : hasil.jawaban ?? '');
   // Belum ada suara statis untuk pesan ini di boundary, jadi panel hanya menampilkan teksnya.
   if (hasil.sudahBertiket) return { jawaban: hasil.jawaban, tiket: null, suara: null, tahap: 'sudah_bertiket' };
+  // Suaranya dirender gateway per giliran karena memuat nomor penelepon.
+  if (hasil.bacaNomor) return { jawaban: hasil.jawaban, tiket: null, suara: null, tahap: 'konfirmasi_nomor', bacaNomor: true, kurang: hasil.kurang.length };
   return { jawaban: hasil.jawaban, tiket: null, suara: `/voice/statis/${hasil.suara}`, tahap: 'tanya_ulang', kurang: hasil.kurang?.length ?? 0 };
 }
