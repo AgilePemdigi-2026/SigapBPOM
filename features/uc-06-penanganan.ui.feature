@@ -43,6 +43,15 @@ Feature: Complaint Handling
     Then I should see the message "Tiket ditutup."
     And I should see "Selesai" in the "StatusPengaduan" element
 
+  Scenario: Reporter's number cannot be reached
+    Given I am on the "/pengaduan/detail" page
+    And the complaint status is "Tanggapan Disusun"
+    When I press "Nomor tidak valid"
+    Then I should see "Nomor tidak dapat dihubungi" in the "StatusKontak" element
+    When I press "Tutup Tiket"
+    Then I should see the message "Tiket ditutup."
+    And I should see "Selesai" in the "StatusPengaduan" element
+
   Scenario: Complaint is outside BPOM authority (Alternative Path 1)
     Given I am on the "/pengaduan/detail" page
     When I select "Bukan Kewenangan BPOM" from "Tindak Lanjut"

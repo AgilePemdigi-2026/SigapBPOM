@@ -13,6 +13,8 @@ export const PESAN_TUTUP_TANPA_TANGGAPAN = 'Tiket tidak dapat ditutup. Susun tan
 /** ADR 0006: belum ada di kamus Lampiran A, diusulkan bersama change request tindak lanjut WhatsApp. */
 export const PESAN_SUDAH_DIHUBUNGI = 'Pelapor ditandai sudah dihubungi.';
 export const PESAN_TUTUP_BELUM_DIHUBUNGI = 'Tiket tidak dapat ditutup. Hubungi pelapor terlebih dahulu.';
+/** Masukan dosen 5 Desember 2026: nomor tidak terdaftar di WhatsApp dan tidak bisa ditelepon. Belum ada di kamus Lampiran A. */
+export const PESAN_NOMOR_TIDAK_VALID = 'Nomor pelapor ditandai tidak dapat dihubungi.';
 
 export type TindakLanjut = 'Telaah Dokumen' | 'Perlu Pemeriksaan Lapangan' | 'Bukan Kewenangan BPOM';
 
@@ -111,6 +113,7 @@ export interface PenyimpananPenanganan {
   /** ADR 0006: nomor lengkap pelapor dan status kontak tindak lanjut. */
   ambilKontakPelapor(noTiket: string): Promise<KontakPelapor>;
   tandaiSudahDihubungi(noTiket: string): Promise<ResponTandaiDihubungi>;
+  tandaiNomorTidakValid(noTiket: string): Promise<ResponTandaiDihubungi>;
 }
 
 /** Implementasi tiruan (Mock) untuk pengujian dan fallback lokal tanpa basis data. */
@@ -284,7 +287,7 @@ export class PenyimpananPenangananMock implements PenyimpananPenanganan {
     }
 
     // ADR 0006: pelapor harus sudah menerima tanggapan sebelum tiket ditutup.
-    if (!this.notifikasiList.some((n) => n.tiketId === noTiket && n.status === 'terkirim')) {
+    if (!this.notifikasiList.some((n) => n.tiketId === noTiket && (n.status === 'terkirim' || n.status === 'gagal'))) {
       throw new Error(PESAN_TUTUP_BELUM_DIHUBUNGI);
     }
 
@@ -312,8 +315,8 @@ export class PenyimpananPenangananMock implements PenyimpananPenanganan {
 
   // Tiruan untuk pengembangan lokal: setiap tiket memakai satu nomor contoh.
   async ambilKontakPelapor(noTiket: string): Promise<KontakPelapor> {
-    const n = this.notifikasiList.find((x) => x.tiketId === noTiket && x.status === 'terkirim');
-    return { noTelp: '081234567890', sudahDihubungi: Boolean(n), dihubungiPada: n?.dihubungiPada ?? null };
+    const n = this.notifikasiList.find((x) => x.tiketId === noTiket && (x.status === 'terkirim' || x.status === 'gagal'));
+    return { noTelp: '081234567890', sudahDihubungi: n?.status === 'terkirim', nomorTidakValid: n?.status === 'gagal', dihubungiPada: n?.dihubungiPada ?? null };
   }
 
   async tandaiSudahDihubungi(noTiket: string): Promise<ResponTandaiDihubungi> {
@@ -325,6 +328,16 @@ export class PenyimpananPenangananMock implements PenyimpananPenanganan {
     if (!n) this.notifikasiList.push({ tiketId: noTiket, isi: '', status: 'terkirim', dihubungiPada: new Date().toISOString() });
     else if (n.status !== 'terkirim') Object.assign(n, { status: 'terkirim', dihubungiPada: new Date().toISOString() });
     return { noTiket, status: 'selesai', pesan: PESAN_SUDAH_DIHUBUNGI };
+  }
+
+  async tandaiNomorTidakValid(noTiket: string): Promise<ResponTandaiDihubungi> {
+    const n = this.notifikasiList.find((x) => x.tiketId === noTiket);
+    if (n?.status === 'terkirim') throw new Error(`Pelapor tiket ${noTiket} sudah dihubungi.`);
+    const t = this.tiketMap.get(noTiket);
+    if (t && t.jenis !== 'pengaduan') t.status = 'selesai';
+    if (!n) this.notifikasiList.push({ tiketId: noTiket, isi: '', status: 'gagal', dihubungiPada: new Date().toISOString() });
+    else if (n.status !== 'gagal') Object.assign(n, { status: 'gagal', dihubungiPada: new Date().toISOString() });
+    return { noTiket, status: t?.status ?? 'selesai', pesan: PESAN_NOMOR_TIDAK_VALID };
   }
 }
 
@@ -436,13 +449,23 @@ export class PenyimpananPenangananSupabase implements PenyimpananPenanganan {
     const res = await this.klien.rpc('ambil_kontak_pelapor', { p_no_tiket: noTiket });
     if (res.error) throw res.error;
     const d = (res.data ?? {}) as Record<string, unknown>;
-    return { noTelp: (d.no_telp as string | null) ?? null, sudahDihubungi: d.sudah_dihubungi === true, dihubungiPada: (d.dihubungi_pada as string | null) ?? null };
+    return {
+      noTelp: (d.no_telp as string | null) ?? null, sudahDihubungi: d.sudah_dihubungi === true,
+      nomorTidakValid: d.nomor_tidak_valid === true, dihubungiPada: (d.dihubungi_pada as string | null) ?? null,
+    };
   }
 
   async tandaiSudahDihubungi(noTiket: string): Promise<ResponTandaiDihubungi> {
     const res = await this.klien.rpc('tandai_sudah_dihubungi', { p_no_tiket: noTiket });
     if (res.error) throw res.error;
     return { noTiket, status: 'selesai', pesan: PESAN_SUDAH_DIHUBUNGI };
+  }
+
+  // Migrasi 20261205100000: status 'gagal' di baris tindak_lanjut, tiket eskalasi ikut selesai.
+  async tandaiNomorTidakValid(noTiket: string): Promise<ResponTandaiDihubungi> {
+    const res = await this.klien.rpc('tandai_nomor_tidak_valid', { p_no_tiket: noTiket });
+    if (res.error) throw res.error;
+    return { noTiket, status: 'selesai', pesan: PESAN_NOMOR_TIDAK_VALID };
   }
 }
 
@@ -527,5 +550,11 @@ export class PenangananController {
       throw new Error('Nomor tiket tidak valid.');
     }
     return this.penyimpanan.tandaiSudahDihubungi(noTiket.trim());
+  }
+  async tandaiNomorTidakValid(noTiket: string): Promise<ResponTandaiDihubungi> {
+    if (!noTiket || typeof noTiket !== 'string' || !noTiket.trim()) {
+      throw new Error('Nomor tiket tidak valid.');
+    }
+    return this.penyimpanan.tandaiNomorTidakValid(noTiket.trim());
   }
 }

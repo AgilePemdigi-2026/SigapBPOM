@@ -12,6 +12,7 @@ import {
   PESAN_TUTUP_TANPA_TANGGAPAN,
   PESAN_SUDAH_DIHUBUNGI,
   PESAN_TUTUP_BELUM_DIHUBUNGI,
+  PESAN_NOMOR_TIDAK_VALID,
   type TindakLanjut,
 } from './PenangananController.ts';
 
@@ -197,3 +198,19 @@ test('adr_0006 pengaduan bisa ditandai sudah dihubungi setelah tanggapan tersimp
   assert.equal(mockStorage.tiketMap.get('ADU-20261104-0010')?.status, 'tanggapan_disusun');
 });
 
+
+test('dosen_5_des nomor tidak valid membolehkan tiket ditutup dan tidak bisa menimpa kontak yang berhasil', async () => {
+  const mockStorage = new PenyimpananPenangananMock();
+  const controller = new PenangananController(mockStorage);
+
+  await controller.simpanTanggapan('ADU-20261104-0010', 'Tanggapan resmi petugas BPOM.');
+  await assert.rejects(() => controller.tutupTiket('ADU-20261104-0010'), new RegExp(PESAN_TUTUP_BELUM_DIHUBUNGI));
+  assert.equal((await controller.tandaiNomorTidakValid('ADU-20261104-0010')).pesan, PESAN_NOMOR_TIDAK_VALID);
+  const kontak = await controller.ambilKontakPelapor('ADU-20261104-0010');
+  assert.equal(kontak.nomorTidakValid, true);
+  assert.equal(kontak.sudahDihubungi, false);
+  assert.equal((await controller.tutupTiket('ADU-20261104-0010')).status, 'selesai');
+
+  mockStorage.notifikasiList.push({ tiketId: 'ESK-1', isi: '', status: 'terkirim' });
+  await assert.rejects(() => controller.tandaiNomorTidakValid('ESK-1'), /sudah dihubungi/);
+});

@@ -35,3 +35,12 @@ PROJECT_RULES 5.5 melarang dashboard menerima nilai mentah data pribadi. ADR ini
 - Penelepon tanpa WhatsApp dihubungi lewat tombol Telepon.
 - Isi pesan WhatsApp tidak tercatat di SIGAP. Yang tercatat hanya siapa yang menghubungi dan kapan.
 - Edge Function `kirim-notifikasi` dan secret `SMS_ADAPTER`/`ZENZIVA_*` di Supabase Cloud perlu dihapus manual setelah migrasi diterapkan.
+
+## Tambahan 5 Desember 2026: validasi dan kerahasiaan nomor (masukan dosen)
+
+- Nomor diucapkan penelepon, bukan dibaca dari jaringan telepon, jadi nomor palsu tetap mungkin. Tiga lapis penekannya:
+  - Awalan operator seluler Indonesia dicek di gateway (`nomorSeluler`) dan Edge Function (`normalkanNomorTelepon`). Angka acak berawalan 08 ditolak dengan alasan `operator`.
+  - Agen membacakan ulang nomor per angka dan tiket ADU/ESK baru terbit setelah penelepon menjawab "ya". "Tidak" meminta nomor lagi; jawaban ragu ditanya ulang. Pembacaan ulang tidak masuk riwayat model.
+  - Petugas bisa menekan "Nomor tidak valid" di detail tiket bila nomor tidak terdaftar di WhatsApp dan tidak bisa ditelepon. Baris `tindak_lanjut` berstatus `gagal`, tiket ESK selesai, dan tiket ADU boleh ditutup tanpa "Tandai sudah dihubungi".
+- Setiap pembacaan nomor lengkap lewat `ambil_kontak_pelapor` tercatat di `log_akses_kontak` (petugas, tiket, waktu). Tabel ini hanya dibaca lewat Supabase Studio.
+- Belum dikerjakan: verifikasi OTP (butuh WhatsApp Business API atau SMS berbayar), enkripsi kolom nomor, dan penghapusan nomor otomatis setelah masa simpan.

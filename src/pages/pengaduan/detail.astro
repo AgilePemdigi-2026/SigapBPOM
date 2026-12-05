@@ -54,7 +54,10 @@ const petugas = Astro.locals.petugas;
 const tautanWa = d && kontak ? tautanWhatsApp(kontak.noTelp, teksWhatsApp({ jenis: jenisKontak, noTiket: d.noTiket, kirimTanggapan: adaTanggapan, tanggapan: tanggapan?.isi, petugas: petugas?.nama })) : null;
 const tautanTel = kontak ? tautanTelepon(kontak.noTelp) : null;
 // Pengaduan ditandai setelah tanggapan resmi tersimpan; eskalasi kapan saja karena jawabannya disampaikan saat dihubungi.
-const bolehTandai = Boolean(kontak && !kontak.sudahDihubungi && (jenisKontak === 'eskalasi' || adaTanggapan));
+const bolehTandai = Boolean(kontak && !kontak.sudahDihubungi && !kontak.nomorTidakValid && (jenisKontak === 'eskalasi' || adaTanggapan));
+// Nomor yang tidak terdaftar di WhatsApp dan tidak bisa ditelepon boleh ditandai kapan saja selama belum dihubungi.
+const bolehTidakValid = Boolean(kontak && !kontak.sudahDihubungi && !kontak.nomorTidakValid);
+const statusKontak = kontak?.sudahDihubungi ? 'Sudah dihubungi' : kontak?.nomorTidakValid ? 'Nomor tidak dapat dihubungi' : 'Belum dihubungi';
 const waktuDihubungi = kontak?.dihubungiPada
   ? new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(kontak.dihubungiPada))
   : '';
@@ -118,12 +121,15 @@ const waktuDihubungi = kontak?.dihubungiPada
                 <p class="kontak-wa" data-name="WhatsAppPetugas">Pastikan WhatsApp yang terbuka adalah nomor Anda: <span class="mono">{tampilNomor(petugas.noWa)}</span></p>
               )}
               {kontak && (
-                <p class="kontak-status" data-name="StatusKontak" data-sudah={kontak.sudahDihubungi ? '1' : ''}>
-                  {kontak.sudahDihubungi ? `Sudah dihubungi${waktuDihubungi ? ` · ${waktuDihubungi}` : ''}` : 'Belum dihubungi'}
+                <p class="kontak-status" data-name="StatusKontak" data-sudah={kontak.sudahDihubungi || kontak.nomorTidakValid ? '1' : ''}>
+                  {statusKontak}{waktuDihubungi && (kontak.sudahDihubungi || kontak.nomorTidakValid) ? ` · ${waktuDihubungi}` : ''}
                 </p>
               )}
-              {kontak && !kontak.sudahDihubungi && (
-                <button type="button" class="pill tandai" data-name="TandaiSudahDihubungi" hidden={!bolehTandai}><i class="icon-check"></i>Tandai sudah dihubungi</button>
+              {bolehTidakValid && (
+                <div class="kontak-aksi">
+                  <button type="button" class="pill tandai" data-name="TandaiSudahDihubungi" hidden={!bolehTandai}><i class="icon-check"></i>Tandai sudah dihubungi</button>
+                  <button type="button" class="pill tandai" data-name="NomorTidakValid"><i class="icon-phone-off"></i>Nomor tidak valid</button>
+                </div>
               )}
               <p class="kontak-pesan" role="status" aria-live="polite"></p>
             </div>
@@ -145,6 +151,7 @@ const waktuDihubungi = kontak?.dihubungiPada
   if (panel) {
     const pesan = panel.querySelector<HTMLElement>('.kontak-pesan')!;
     const tandai = panel.querySelector<HTMLButtonElement>('[data-name="TandaiSudahDihubungi"]');
+    const tidakValid = panel.querySelector<HTMLButtonElement>('[data-name="NomorTidakValid"]');
 
     panel.querySelector<HTMLButtonElement>('[data-salin]')?.addEventListener('click', async (e) => {
       const label = (e.currentTarget as HTMLElement).querySelector('span')!;
@@ -167,17 +174,22 @@ const waktuDihubungi = kontak?.dihubungiPada
       if (tandai) tandai.hidden = false;
     });
 
-    tandai?.addEventListener('click', async () => {
-      tandai.disabled = true;
+    // Kedua tombol mencatat hasil kontak di server lalu memuat ulang halaman agar status dan tombol mengikuti.
+    const kirim = (tombol: HTMLButtonElement, aksi: string) => async () => {
+      tombol.disabled = true;
       try {
-        const res = await fetch(`/api/pengaduan/${encodeURIComponent(panel.dataset.tiket || '')}/dihubungi`, { method: 'POST' });
+        const res = await fetch(`/api/pengaduan/${encodeURIComponent(panel.dataset.tiket || '')}/${aksi}`, { method: 'POST' });
         const d = await res.json().catch(() => null);
         if (!res.ok || d?.status === 'error') throw new Error(d?.message);
         window.location.reload();
       } catch (galat) {
-        tandai.disabled = false;
+        tombol.disabled = false;
         pesan.textContent = (galat as Error).message || 'Terjadi kesalahan pada sistem.';
       }
+    };
+    tandai?.addEventListener('click', kirim(tandai, 'dihubungi'));
+    tidakValid?.addEventListener('click', () => {
+      if (confirm('Tandai nomor ini tidak dapat dihubungi? Pastikan nomor tidak terdaftar di WhatsApp dan tidak bisa ditelepon.')) kirim(tidakValid, 'nomor-tidak-valid')();
     });
   }
 </script>
@@ -208,6 +220,9 @@ const waktuDihubungi = kontak?.dihubungiPada
   .kontak-status { margin: 0; font-size: 14px; font-weight: 500; color: var(--danger); }
   .kontak-status[data-sudah="1"] { color: var(--muted); }
   .kontak .tandai { align-self: flex-start; }
+  .kontak [data-name="NomorTidakValid"] { color: var(--danger); }
+  /* .pill memakai display inline-flex, yang menimpa atribut hidden bawaan browser. */
+  .kontak .tandai[hidden] { display: none; }
   .kontak-wa { margin: 0; font-size: 13px; color: var(--muted); }
   .kontak-pesan { margin: 0; font-size: 14px; color: var(--danger); }
   .kontak-pesan:empty { display: none; }

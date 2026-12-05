@@ -2,7 +2,7 @@
 // wa.me dan tel:, tanpa SMS Gateway dan tanpa API WhatsApp. Dipakai server (detail.astro) dan skrip klien yang sama.
 
 /** Kontak pelapor dari RPC ambil_kontak_pelapor. Nomor lengkap hanya untuk halaman detail tiket (PROJECT_RULES 5.5, ADR 0006). */
-export type KontakPelapor = { noTelp: string | null; sudahDihubungi: boolean; dihubungiPada: string | null };
+export type KontakPelapor = { noTelp: string | null; sudahDihubungi: boolean; nomorTidakValid: boolean; dihubungiPada: string | null };
 
 export type JenisTiketKontak = 'pengaduan' | 'eskalasi';
 
