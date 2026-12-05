@@ -36,7 +36,7 @@ Skenario Provider AI UC-04 (`features/uc-04-provider-ai.ui.feature`, REQ-4.5) me
    PORT=8090 SUPABASE_URL=http://127.0.0.1:54321 SIGAP_KUNCI_INTERNAL=kunci-uji-lokal KORPUS_DIR=knowledge TIKET_HARIAN_PER_NOMOR=1000 TIKET_HARIAN_PER_IP=1000 PENGETAHUAN_VEKTOR=1 CEKBPOM_AKTIF=1 CEKBPOM_BASE_URL=http://127.0.0.1:8091 HERMES_URL=http://127.0.0.1:8091 OLLAMA_URL=http://127.0.0.1:8091 OLLAMA_PERIKSA_MS=500 node voice-gateway/server.mjs
    ```
 
-   Gateway membatasi 30 giliran per 5 menit per IP, dan satu run memakai 24 giliran (UC-01 17, UC-02 7). Sebelum menjalankan ulang dalam 5 menit, mulai ulang gateway.
+   Gateway membatasi 30 giliran per 5 menit per IP, dan satu run memakai 27 giliran (UC-01 18, UC-02 9; nomor telepon dibacakan ulang lalu dijawab "Ya"). Sebelum menjalankan ulang dalam 5 menit, mulai ulang gateway.
 
 4. Dashboard. `SUPABASE_URL` dan `SUPABASE_ANON_KEY` harus ada di environment proses (lihat `supabase status -o env`), bukan hanya di `.env`. Batas login per IP dilonggarkan karena satu run login belasan kali. Dev server meneruskan `/voice/*` ke gateway di port 8090, dan `VOICE_GATEWAY_URL` membuat halaman Pantau AI Agent membaca kesehatan dari gateway itu (skenario Provider AI UC-04).
 

@@ -6,11 +6,26 @@ import {
   validasiNomorTelepon,
 } from './pengaduan.mjs';
 import { GerbangPengaduanSupabase, GerbangPengaduanTiruan } from './layananPengaduan.mjs';
-import { PESAN_NOMOR_SALAH, PembatasTiket, digitDariUcapan, masalahNomorTelepon } from './eskalasi.mjs';
+import {
+  PESAN_KONFIRMASI_ULANG, PESAN_NOMOR_DIKOREKSI, PESAN_NOMOR_SALAH, PembatasTiket, digitDariUcapan, jawabanKonfirmasi, masalahNomorTelepon,
+  nomorTeleponDariUcapan, pesanKonfirmasiNomor,
+} from './eskalasi.mjs';
 import { PESAN_BATAS_AI, PESAN_LAYANAN_1, PESAN_LAYANAN_2, PESAN_TAWARAN_PENUTUP, RiwayatPanggilan, SesiPenuh, inginMenutup, pilihMenu } from './percakapan.mjs';
 
 const ID = '6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b';
 const ekstrak = (u, ditanya = null, data = {}, kurang = null) => new EkstraktorAturan().ekstrak(u, { ditanya, kurang, data });
+
+// Masukan dosen 5 Desember 2026: nomor dibacakan ulang dan dibenarkan penelepon sebelum tiket terbit.
+async function tanganiLaluBenarkan(c, id, ucapan, opsi) {
+  const h = await c.tangani(id, ucapan, opsi);
+  assert.equal(h.bacaNomor, true, ucapan);
+  return c.tangani(id, 'ya', opsi);
+}
+async function prosesLaluBenarkan(arg) {
+  const h = await prosesGiliranPengaduan(arg);
+  assert.equal(h.tahap, 'konfirmasi_nomor');
+  return prosesGiliranPengaduan({ ...arg, ucapan: 'ya' });
+}
 
 test('req_2_1 pilihan 2 menandai percakapan pengaduan dan memutar prompt data pengaduan', () => {
   const riwayat = new RiwayatPanggilan();
@@ -63,29 +78,29 @@ test('req_2_2 satu ucapan memuat keempat data wajib', () => {
 
 test('req_2_2 ucapan ketik santai dengan "nama X" dan "nomer telpon" tetap memberi keempat data', () => {
   const kurang = ['namaProduk', 'kronologi', 'namaPelapor', 'nomorTelepon'];
-  const h = ekstrak('nama produk susu greenfield,saya kemarin beli padahal expired masi lama tapi setelah minum peut lgsg mual,nama hariz,nomer telpon 08928128888', null, {}, kurang);
+  const h = ekstrak('nama produk susu greenfield,saya kemarin beli padahal expired masi lama tapi setelah minum peut lgsg mual,nama hariz,nomer telpon 08968128888', null, {}, kurang);
   assert.equal(h.namaProduk, 'susu greenfield');
   assert.equal(h.kronologi, 'saya kemarin beli padahal expired masi lama tapi setelah minum peut lgsg mual');
   assert.equal(h.namaPelapor, 'hariz');
-  assert.equal(h.nomorTelepon, '08928128888');
+  assert.equal(h.nomorTelepon, '08968128888');
 });
 
 test('req_2_2 jawaban sesuai template layanan 2 (berlabel atau berurutan) langsung lengkap tanpa tanya ulang', async () => {
   const kasus = [
-    ['nama produk: susu greenfield, kronologi: setelah minum perut mual dan muntah, nama: hariz, no hp: 08928128888',
-      ['susu greenfield', 'setelah minum perut mual dan muntah', 'hariz', '08928128888']],
-    ['Nama produk: Susu Greenfield\nKronologi: setelah diminum perut saya mual\nNama: Hariz Adhim\nNomor telepon: 08928128888',
-      ['Susu Greenfield', 'setelah diminum perut saya mual', 'Hariz Adhim', '08928128888']],
-    ['produk susu greenfield, kronologinya setelah minum perut mual, nama hariz, telepon 08928128888',
-      ['susu greenfield', 'setelah minum perut mual', 'hariz', '08928128888']],
-    ['nama produk susu greenfield, kronologi saya beli kemarin tapi setelah minum perut mual, nama hariz, nomor telepon 08928128888',
-      ['susu greenfield', 'saya beli kemarin tapi setelah minum perut mual', 'hariz', '08928128888']],
-    ['susu greenfield, setelah minum perut langsung mual, hariz, 08928128888',
-      ['susu greenfield', 'setelah minum perut langsung mual', 'hariz', '08928128888']],
-    ['susu greenfield, perut saya mual setelah minum susunya, hariz, 0892 8128 888',
-      ['susu greenfield', 'perut saya mual setelah minum susunya', 'hariz', '08928128888']],
-    ['susu greenfield kemarin saya beli di indomaret lalu diminum perut saya sakit, nama saya hariz, 08928128888',
-      ['susu greenfield', 'susu greenfield kemarin saya beli di indomaret lalu diminum perut saya sakit', 'hariz', '08928128888']],
+    ['nama produk: susu greenfield, kronologi: setelah minum perut mual dan muntah, nama: hariz, no hp: 08968128888',
+      ['susu greenfield', 'setelah minum perut mual dan muntah', 'hariz', '08968128888']],
+    ['Nama produk: Susu Greenfield\nKronologi: setelah diminum perut saya mual\nNama: Hariz Adhim\nNomor telepon: 08968128888',
+      ['Susu Greenfield', 'setelah diminum perut saya mual', 'Hariz Adhim', '08968128888']],
+    ['produk susu greenfield, kronologinya setelah minum perut mual, nama hariz, telepon 08968128888',
+      ['susu greenfield', 'setelah minum perut mual', 'hariz', '08968128888']],
+    ['nama produk susu greenfield, kronologi saya beli kemarin tapi setelah minum perut mual, nama hariz, nomor telepon 08968128888',
+      ['susu greenfield', 'saya beli kemarin tapi setelah minum perut mual', 'hariz', '08968128888']],
+    ['susu greenfield, setelah minum perut langsung mual, hariz, 08968128888',
+      ['susu greenfield', 'setelah minum perut langsung mual', 'hariz', '08968128888']],
+    ['susu greenfield, perut saya mual setelah minum susunya, hariz, 0896 8128 888',
+      ['susu greenfield', 'perut saya mual setelah minum susunya', 'hariz', '08968128888']],
+    ['susu greenfield kemarin saya beli di indomaret lalu diminum perut saya sakit, nama saya hariz, 08968128888',
+      ['susu greenfield', 'susu greenfield kemarin saya beli di indomaret lalu diminum perut saya sakit', 'hariz', '08968128888']],
     ['Mie instan sedap, ada belatung di dalam bungkusnya waktu dibuka, Rina, 081234567890',
       ['Mie instan sedap', 'ada belatung di dalam bungkusnya waktu dibuka', 'Rina', '081234567890']],
   ];
@@ -93,7 +108,7 @@ test('req_2_2 jawaban sesuai template layanan 2 (berlabel atau berurutan) langsu
     assert.deepEqual(ekstrak(ucapan, null, {}, [...FIELD_PENGADUAN]), { namaProduk, kronologi, namaPelapor, nomorTelepon }, ucapan);
     const c = new PengaduanController({ gerbang: new GerbangPengaduanTiruan() });
     c.mulai(ID);
-    assert.equal((await c.tangani(ID, ucapan)).lengkap, true, ucapan);
+    assert.equal((await tanganiLaluBenarkan(c, ID, ucapan)).lengkap, true, ucapan);
   }
 });
 
@@ -249,7 +264,7 @@ test('req_2_2 transkrip uji coba: jawaban pertama tanpa pola tetap diisi, sisany
   h = await c.tangani(ID, 'Kulit saya merah dan gatal-gatal, Abin, kosong lapan lima enam lapan tujuh');
   assert.deepEqual(h.kurang, ['nomorTelepon']);
   assert.equal(h.jawaban, PESAN_NOMOR_SALAH.pendek.pesan);
-  h = await c.tangani(ID, 'Kosong delapan dua satu tiga satu tujuh tiga empat belas kosong enam');
+  h = await tanganiLaluBenarkan(c, ID, 'Kosong delapan dua satu tiga satu tujuh tiga empat belas kosong enam');
   assert.deepEqual(h.data, { namaProduk: 'Susan Greenfield', kronologi: 'Kulit saya merah dan gatal-gatal', namaPelapor: 'Abin', nomorTelepon: '082131731406' });
 });
 
@@ -275,6 +290,47 @@ test('req_2_2 alasan nomor ditolak: kurang angka, kelebihan angka, atau bukan 08
   assert.equal(masalahNomorTelepon('satu dua tiga empat lima enam tujuh delapan sembilan nol'), 'awalan');
   assert.equal(masalahNomorTelepon('0812 3456 7890'), null);
   assert.equal(masalahNomorTelepon('halo'), null);
+  // Berawalan 08 dan panjangnya pas, tetapi awalannya tidak dipakai operator seluler mana pun.
+  assert.equal(masalahNomorTelepon('0801 2345 6789'), 'operator');
+  assert.equal(nomorTeleponDariUcapan('0801 2345 6789'), null);
+  assert.equal(validasiNomorTelepon('08041234567'), null);
+  for (const n of ['081112345678', '082112345678', '085212345678', '087712345678', '083812345678', '089612345678', '088112345678']) {
+    assert.equal(validasiNomorTelepon(n), n);
+  }
+});
+
+test('dosen_5_des nomor dibacakan ulang per angka dan jawaban ya/tidak dikenali', () => {
+  assert.equal(pesanKonfirmasiNomor('081234567890'), 'Nomor telepon Anda nol delapan satu dua, tiga empat lima enam, tujuh delapan sembilan nol. Apakah sudah benar?');
+  for (const u of ['Ya', 'Iya, benar.', 'betul', 'sudah benar', 'Nggak salah kok']) assert.equal(jawabanKonfirmasi(u), 'ya', u);
+  for (const u of ['Tidak', 'Tidak, salah.', 'bukan', 'salah nomornya', 'belum']) assert.equal(jawabanKonfirmasi(u), 'tidak', u);
+  for (const u of ['hmm', 'apa?', '']) assert.equal(jawabanKonfirmasi(u), null, u);
+});
+
+test('dosen_5_des tiket pengaduan terbit hanya setelah nomor dibenarkan; tidak, nomor lain, dan jawaban ragu ditangani', async () => {
+  const { gerbang, pengaduan, riwayat } = rakitan();
+  const tercatat = catatTerbit(gerbang);
+  const giliran = (ucapan) => prosesGiliranPengaduan({ pengaduan, riwayat, id: ID, ucapan, ip: '1.1.1.1' });
+  let h = await giliran(UCAPAN_LENGKAP);
+  assert.equal(h.tahap, 'konfirmasi_nomor');
+  assert.equal(h.jawaban, pesanKonfirmasiNomor('081234567890'));
+  assert.equal(h.suara, null);
+  h = await giliran('hmm');
+  assert.equal(h.jawaban, PESAN_KONFIRMASI_ULANG);
+  assert.equal(h.suara, '/voice/statis/konfirmasi-ulang');
+  h = await giliran('tidak, salah');
+  assert.equal(h.jawaban, PESAN_NOMOR_DIKOREKSI);
+  h = await giliran('0813 1111 2222');
+  assert.equal(h.jawaban, pesanKonfirmasiNomor('081311112222'));
+  // Langsung menyebut nomor lain saat dikonfirmasi juga dibacakan ulang.
+  h = await giliran('bukan, nomornya 0857 3333 4444');
+  assert.equal(h.jawaban, pesanKonfirmasiNomor('085733334444'));
+  assert.equal(tercatat.length, 0);
+  h = await giliran('iya benar');
+  assert.match(h.jawaban, /^Pengaduan Anda telah dicatat/);
+  assert.equal(tercatat[0].nomorTelepon, '085733334444');
+  // Nomor yang dibacakan ulang tidak sampai ke model, dalam bentuk angka maupun kata.
+  const model = JSON.stringify(riwayat.untukModel(ID));
+  for (const rahasia of ['0857', '0813', 'nol delapan']) assert.ok(!model.includes(rahasia), rahasia);
 });
 
 test('req_2_2 setiap prompt data kurang punya suara statis', () => {
@@ -292,7 +348,7 @@ test('req_2_2 data lengkap lanjut ke penerbitan tiket tanpa tanya ulang', async 
   c.mulai(ID);
   await c.tangani(ID, 'Nama produknya Sirup Batuk Sehat. Setelah diminum anak saya demam dan muncul ruam.');
   await c.tangani(ID, 'Ahmad Fauzi');
-  const h = await c.tangani(ID, '0812 3456 7890');
+  const h = await tanganiLaluBenarkan(c, ID, '0812 3456 7890');
   assert.equal(h.lengkap, true);
   assert.deepEqual(h.data, {
     namaProduk: 'Sirup Batuk Sehat', kronologi: 'Setelah diminum anak saya demam dan muncul ruam', namaPelapor: 'Ahmad Fauzi', nomorTelepon: '081234567890',
@@ -302,7 +358,7 @@ test('req_2_2 data lengkap lanjut ke penerbitan tiket tanpa tanya ulang', async 
 test('req_2_2 ekstraktor lain bisa dipasang lewat interface', async () => {
   const c = new PengaduanController({ ekstraktor: { ekstrak: async () => ({ namaProduk: 'A', kronologi: 'b c d', namaPelapor: 'E', nomorTelepon: '+6281234567890' }) } });
   c.mulai(ID);
-  const h = await c.tangani(ID, 'apa saja');
+  const h = await tanganiLaluBenarkan(c, ID, 'apa saja');
   assert.equal(h.lengkap, true);
   assert.equal(h.data.nomorTelepon, '081234567890');
 });
@@ -328,7 +384,7 @@ test('req_2_3 pesan tiket pengaduan sama persis dengan kamus PRD Lampiran A', ()
 
 test('req_2_3 pengaduan lengkap menghasilkan satu tiket ADU dan pesan tiket diucapkan', async () => {
   const { gerbang, pengaduan, riwayat } = rakitan();
-  const h = await prosesGiliranPengaduan({ pengaduan, riwayat, id: ID, ucapan: UCAPAN_LENGKAP, ip: '1.1.1.1' });
+  const h = await prosesLaluBenarkan({ pengaduan, riwayat, id: ID, ucapan: UCAPAN_LENGKAP, ip: '1.1.1.1' });
   assert.equal(h.tiket, 'ADU-20261102-0001');
   assert.equal(h.jawaban, 'Pengaduan Anda telah dicatat dengan nomor tiket ADU-20261102-0001. Petugas akan menghubungi Anda melalui WhatsApp atau telepon untuk tindak lanjutnya.');
   assert.equal(gerbang.tiketPerPercakapan.size, 1);
@@ -354,7 +410,7 @@ function catatTerbit(gerbang) {
 test('req_2_3 skenario Basic Path SRS: satu kalimat lengkap langsung menerbitkan tiket', async () => {
   const { gerbang, pengaduan, riwayat } = rakitan();
   const tercatat = catatTerbit(gerbang);
-  const h = await prosesGiliranPengaduan({ pengaduan, riwayat, id: ID, ucapan: SRS_BASIC, ip: '1.1.1.1' });
+  const h = await prosesLaluBenarkan({ pengaduan, riwayat, id: ID, ucapan: SRS_BASIC, ip: '1.1.1.1' });
   assert.equal(h.jawaban, 'Pengaduan Anda telah dicatat dengan nomor tiket ADU-20261102-0001. Petugas akan menghubungi Anda melalui WhatsApp atau telepon untuk tindak lanjutnya.');
   assert.deepEqual(tercatat, [{
     percakapanId: ID, namaProduk: 'Krim Wajah Glowing', kronologi: 'Krim Wajah Glowing membuat kulit saya iritasi setelah dua hari pemakaian',
@@ -364,7 +420,7 @@ test('req_2_3 skenario Basic Path SRS: satu kalimat lengkap langsung menerbitkan
 
 test('req_2_3 setelah tiket terbit agen menawarkan bantuan lagi, lalu "tidak, terima kasih" menutup panggilan', async () => {
   const { pengaduan, riwayat } = rakitan();
-  const h = await prosesGiliranPengaduan({ pengaduan, riwayat, id: ID, ucapan: SRS_BASIC, ip: '1.1.1.1' });
+  const h = await prosesLaluBenarkan({ pengaduan, riwayat, id: ID, ucapan: SRS_BASIC, ip: '1.1.1.1' });
   // Pesan tiket tetap sama dengan kamus; tawaran diucapkan terpisah sesudahnya.
   assert.equal(h.jawaban, 'Pengaduan Anda telah dicatat dengan nomor tiket ADU-20261102-0001. Petugas akan menghubungi Anda melalui WhatsApp atau telepon untuk tindak lanjutnya.');
   assert.equal(h.tawaran, PESAN_TAWARAN_PENUTUP);
@@ -379,7 +435,7 @@ test('req_2_2 skenario Alternative Path 1 SRS: hanya nomor telepon yang ditanyak
   let h = await prosesGiliranPengaduan({ pengaduan, riwayat, id: ID, ucapan: SRS_ALTERNATIF, ip: '1.1.1.1' });
   assert.equal(h.jawaban, 'Mohon sebutkan nomor telepon Anda.');
   assert.equal(h.kurang, 1);
-  h = await prosesGiliranPengaduan({ pengaduan, riwayat, id: ID, ucapan: '081234567890', ip: '1.1.1.1' });
+  h = await prosesLaluBenarkan({ pengaduan, riwayat, id: ID, ucapan: '081234567890', ip: '1.1.1.1' });
   assert.equal(h.jawaban, 'Pengaduan Anda telah dicatat dengan nomor tiket ADU-20261102-0001. Petugas akan menghubungi Anda melalui WhatsApp atau telepon untuk tindak lanjutnya.');
   assert.equal(tercatat[0].namaProduk, 'Krim Wajah Glowing');
   assert.equal(tercatat[0].kronologi, 'Krim Wajah Glowing membuat kulit saya iritasi');
@@ -406,7 +462,7 @@ test('req_2_3 pesan pengaduan kedua sama persis dengan kamus Lampiran A (batas p
 test('req_2_3 tetap di layanan 2 atau menekan 2 lagi setelah tiket terbit tidak mencatat atau mengaku mencatat pengaduan kedua', async () => {
   const { gerbang, pengaduan, riwayat } = rakitan();
   const tercatat = catatTerbit(gerbang);
-  await prosesGiliranPengaduan({ pengaduan, riwayat, id: ID, ucapan: SRS_BASIC, ip: '1.1.1.1' });
+  await prosesLaluBenarkan({ pengaduan, riwayat, id: ID, ucapan: SRS_BASIC, ip: '1.1.1.1' });
   // [] = langsung menyampaikan pengaduan kedua tanpa memilih menu lagi.
   for (const pilihan of [[], [2], [1, 2]]) {
     for (const n of pilihan) pilihMenu(riwayat, pengaduan, ID, n);
@@ -426,7 +482,7 @@ test('req_2_3 tetap di layanan 2 atau menekan 2 lagi setelah tiket terbit tidak 
 
 test('req_2_3 memilih layanan 1 setelah tiket terbit kembali ke alur UC-01', async () => {
   const { pengaduan, riwayat } = rakitan();
-  await prosesGiliranPengaduan({ pengaduan, riwayat, id: ID, ucapan: SRS_BASIC, ip: '1.1.1.1' });
+  await prosesLaluBenarkan({ pengaduan, riwayat, id: ID, ucapan: SRS_BASIC, ip: '1.1.1.1' });
   pilihMenu(riwayat, pengaduan, ID, 2);
   pilihMenu(riwayat, pengaduan, ID, 1);
   assert.ok(!pengaduan.aktif(ID));
@@ -439,7 +495,7 @@ test('req_2_3 giliran yang tiketnya terbit selama ekstraksi tidak menerbitkan at
   const { gerbang, pengaduan } = rakitan({ ekstraktor: { ekstrak: async (u, k) => (u === 'tahan' ? (await tahan, {}) : ekstraktor.ekstrak(u, k)) } });
   const tercatat = catatTerbit(gerbang);
   const kedua = pengaduan.tangani(ID, 'tahan');
-  assert.match((await pengaduan.tangani(ID, SRS_BASIC)).jawaban, /^Pengaduan Anda telah dicatat/);
+  assert.match((await tanganiLaluBenarkan(pengaduan, ID, SRS_BASIC)).jawaban, /^Pengaduan Anda telah dicatat/);
   lepas();
   assert.equal((await kedua).jawaban, PESAN_BATAS_PERCAKAPAN);
   assert.equal(tercatat.length, 1);
@@ -454,7 +510,7 @@ test('req_2_3 retry setelah gagal terbit tidak membuat tiket ganda', async () =>
     if (gagal) { gagal = false; throw new Error('jaringan putus setelah tiket tersimpan'); }
     return nomor;
   };
-  await assert.rejects(prosesGiliranPengaduan({ pengaduan, riwayat, id: ID, ucapan: UCAPAN_LENGKAP, ip: '1.1.1.1' }));
+  await assert.rejects(prosesLaluBenarkan({ pengaduan, riwayat, id: ID, ucapan: UCAPAN_LENGKAP, ip: '1.1.1.1' }));
   assert.ok(pengaduan.aktif(ID));
   const h = await prosesGiliranPengaduan({ pengaduan, riwayat, id: ID, ucapan: 'baik, terima kasih', ip: '1.1.1.1' });
   assert.equal(h.tiket, 'ADU-20261102-0001');
@@ -466,14 +522,15 @@ test('req_2_3 giliran serentak berbagi satu penerbitan', async () => {
   let panggilan = 0;
   const asli = gerbang.terbitkanTiket.bind(gerbang);
   gerbang.terbitkanTiket = async (d) => { panggilan++; return asli(d); };
-  const [a, b] = await Promise.all([pengaduan.tangani(ID, UCAPAN_LENGKAP), pengaduan.tangani(ID, UCAPAN_LENGKAP)]);
+  await pengaduan.tangani(ID, UCAPAN_LENGKAP);
+  const [a, b] = await Promise.all([pengaduan.tangani(ID, 'ya'), pengaduan.tangani(ID, 'ya')]);
   assert.equal(panggilan, 1);
   assert.equal(a.tiket, b.tiket);
 });
 
 test('req_2_3 giliran pengaduan lengkap tidak memanggil AI dan ucapan mentah tidak masuk riwayat', async () => {
   const { pengaduan, riwayat } = rakitan();
-  await prosesGiliranPengaduan({ pengaduan, riwayat, id: ID, ucapan: UCAPAN_LENGKAP, ip: '1.1.1.1' });
+  await prosesLaluBenarkan({ pengaduan, riwayat, id: ID, ucapan: UCAPAN_LENGKAP, ip: '1.1.1.1' });
   // prosesGiliranPengaduan tidak punya akses ke klien AI; yang bisa dibuktikan: apa pun yang akan dikirim ke model bersih dari data pelapor.
   const kePrompt = JSON.stringify(riwayat.untukModel(ID));
   for (const rahasia of ['Ahmad Fauzi', '0812', '081234567890', 'Sirup Batuk Sehat', 'demam dan muncul ruam']) assert.ok(!kePrompt.includes(rahasia), rahasia);
@@ -483,7 +540,7 @@ test('req_2_3 batas penerbitan tiket per panggilan memicu BatasTiketTercapai tan
   const pembatas = new PembatasTiket({ perPanggilan: 1, perIpHarian: 5, perNomorHarian: 3 });
   const { gerbang, pengaduan } = rakitan({ pembatas });
   pembatas.cadangkan(ID, '1.1.1.1', '081200000000');
-  await assert.rejects(pengaduan.tangani(ID, UCAPAN_LENGKAP, { ip: '1.1.1.1' }), BatasTiketTercapai);
+  await assert.rejects(tanganiLaluBenarkan(pengaduan, ID, UCAPAN_LENGKAP, { ip: '1.1.1.1' }), BatasTiketTercapai);
   assert.equal(gerbang.tiketPerPercakapan.size, 0);
 });
 
@@ -530,7 +587,7 @@ test('req_2_5 akhiri berulang (tombol lalu koneksi putus) hanya menyimpan sekali
 
 test('req_2_5 pengaduan yang sudah bertiket atau bukan pengaduan tidak disimpan sebagai tidak lengkap', async () => {
   const { gerbang, pengaduan, riwayat } = rakitan();
-  await prosesGiliranPengaduan({ pengaduan, riwayat, id: ID, ucapan: UCAPAN_LENGKAP, ip: '1.1.1.1' });
+  await prosesLaluBenarkan({ pengaduan, riwayat, id: ID, ucapan: UCAPAN_LENGKAP, ip: '1.1.1.1' });
   assert.equal(await pengaduan.panggilanBerakhir(ID), null);
   assert.equal(gerbang.tidakLengkap.size, 0);
   assert.equal(await pengaduan.panggilanBerakhir('7f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b'), null);
@@ -549,7 +606,8 @@ test('req_2_5 penerbitan yang sedang berjalan saat panggilan berakhir tidak bera
   const { gerbang, pengaduan } = rakitan();
   const asli = gerbang.terbitkanTiket.bind(gerbang);
   gerbang.terbitkanTiket = async (d) => { await new Promise((r) => setTimeout(r, 20)); return asli(d); };
-  const lengkap = pengaduan.tangani(ID, UCAPAN_LENGKAP);
+  await pengaduan.tangani(ID, UCAPAN_LENGKAP);
+  const lengkap = pengaduan.tangani(ID, 'ya');
   await new Promise((r) => setImmediate(r));
   const akhir = pengaduan.panggilanBerakhir(ID);
   assert.equal((await lengkap).tiket, 'ADU-20261102-0001');
@@ -608,7 +666,7 @@ test('req_2_5 kapasitas sesi pengaduan penuh menggeser sesi bertiket dulu, bukan
   pengaduan.mulai(idKe(0)); // pengaduan berjalan, paling tua
   for (let i = 1; i < 500; i++) {
     pengaduan.mulai(idKe(i));
-    await pengaduan.tangani(idKe(i), 'data lengkap');
+    await tanganiLaluBenarkan(pengaduan, idKe(i), 'data lengkap');
   }
   pengaduan.mulai(idKe(900));
   assert.ok(pengaduan.aktif(idKe(0)));
@@ -631,7 +689,7 @@ test('req_2_3 server menolak percakapan (409): alur pengaduan dihentikan dan tid
   const gerbang = new GerbangPengaduanTiruan();
   gerbang.terbitkanTiket = async () => { throw new PercakapanDitolak(); };
   const { pengaduan } = rakitan({ gerbang });
-  await assert.rejects(pengaduan.tangani(ID, UCAPAN_LENGKAP), PercakapanDitolak);
+  await assert.rejects(tanganiLaluBenarkan(pengaduan, ID, UCAPAN_LENGKAP), PercakapanDitolak);
   assert.ok(!pengaduan.aktif(ID));
 });
 

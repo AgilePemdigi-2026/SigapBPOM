@@ -62,9 +62,15 @@ export function digitDariUcapan(ucapan) {
  * Format sama dengan entity penelepon di supabase/functions/_shared/entity/penelepon.ts: `08…`, 10–13 digit.
  */
 export function nomorTeleponDariUcapan(ucapan) {
-  const nomor = digitDariUcapan(ucapan);
-  return /^08\d{8,11}$/.test(nomor) ? nomor : null;
+  return nomorSeluler(digitDariUcapan(ucapan));
 }
+
+// Awalan nomor seluler operator Indonesia (Telkomsel, Indosat, XL, Axis, Tri, Smartfren), 10–13 digit. Sama dengan
+// POLA_NOMOR_SELULER di supabase/functions/_shared/entity/penelepon.ts.
+// ponytail: daftar awalan tetap; tambahkan bila operator menerbitkan awalan baru.
+const POLA_NOMOR_SELULER = /^08(?:1[1-9]|2[1-3]|3[1-38]|5[1-9]|7[78]|8[1-9]|9[5-9])\d{6,9}$/;
+/** Nomor `08…` yang awalannya dipakai operator seluler Indonesia, atau null. Angka acak berawalan 08 ikut tertolak. */
+export const nomorSeluler = (nomor) => (POLA_NOMOR_SELULER.test(nomor) ? nomor : null);
 
 /**
  * Alasan nomor yang terdengar tidak diterima, agar penelepon tahu apa yang salah: 'pendek', 'panjang', 'awalan',
@@ -72,9 +78,10 @@ export function nomorTeleponDariUcapan(ucapan) {
  */
 export function masalahNomorTelepon(ucapan) {
   const d = digitDariUcapan(ucapan);
-  if (d.length < 3 || /^08\d{8,11}$/.test(d)) return null;
+  if (d.length < 3 || nomorSeluler(d)) return null;
   if (!d.startsWith('08')) return 'awalan';
-  return d.length < 10 ? 'pendek' : 'panjang';
+  if (d.length < 10) return 'pendek';
+  return d.length > 13 ? 'panjang' : 'operator';
 }
 
 const ULANG_PER_ANGKA = 'Mohon sebutkan ulang nomor telepon Anda satu per satu angka, diawali nol delapan.';
@@ -83,6 +90,7 @@ export const PESAN_NOMOR_SALAH = Object.freeze({
   pendek: { pesan: `Nomor telepon yang terdengar kurang dari 10 angka. ${ULANG_PER_ANGKA}`, suara: 'telepon-pendek' },
   panjang: { pesan: `Nomor telepon yang terdengar lebih dari 13 angka. ${ULANG_PER_ANGKA}`, suara: 'telepon-panjang' },
   awalan: { pesan: 'Nomor telepon harus diawali nol delapan. Mohon sebutkan ulang nomor telepon Anda satu per satu angka.', suara: 'telepon-awalan' },
+  operator: { pesan: `Nomor telepon yang terdengar bukan nomor seluler Indonesia. ${ULANG_PER_ANGKA}`, suara: 'telepon-operator' },
 });
 
 // Kata tanya atau permintaan yang menandai pertanyaan baru, bukan jawaban atas permintaan nomor telepon.
@@ -98,6 +106,34 @@ export function pertanyaanBaruSaatEskalasi(ucapan) {
   if (digitDariUcapan(ucapan)) return false;
   const s = sederhanakan(ucapan);
   return POLA_PERTANYAAN_BARU.test(s) || s.split(' ').filter(Boolean).length >= KATA_PERTANYAAN_MIN;
+}
+
+const KATA_DIGIT = ['nol', 'satu', 'dua', 'tiga', 'empat', 'lima', 'enam', 'tujuh', 'delapan', 'sembilan'];
+/**
+ * Nomor dibacakan per angka dalam kelompok 4-4-sisa agar jeda suaranya wajar. Koma hanya di antara dua kelompok
+ * pertama, jadi penyamaran transkrip (samarkanNomorTelepon di penelepon.ts) tetap menangkap seluruh nomor.
+ */
+export const ejaNomor = (nomor) =>
+  [nomor.slice(0, 4), nomor.slice(4, 8), nomor.slice(8)].map((g) => [...g].map((d) => KATA_DIGIT[d]).join(' ')).join(', ');
+
+/**
+ * Masukan dosen 5 Desember 2026: nomor yang terdengar dibacakan ulang dan harus dibenarkan penelepon sebelum tiket
+ * terbit, agar salah dengar STT tidak membuat petugas tidak bisa menghubungi pelapor. Belum ada di kamus Lampiran A.
+ */
+export const pesanKonfirmasiNomor = (nomor) => `Nomor telepon Anda ${ejaNomor(nomor)}. Apakah sudah benar?`;
+export const PESAN_KONFIRMASI_ULANG = 'Mohon jawab ya bila nomor telepon tadi benar, atau tidak bila salah.';
+export const PESAN_NOMOR_DIKOREKSI = 'Baik. Mohon sebutkan ulang nomor telepon Anda satu per satu angka.';
+/** Pesan konfirmasi tetap beserta kunci suara statisnya, untuk peta suara gateway. */
+export const SUARA_KONFIRMASI = Object.freeze({ 'konfirmasi-ulang': PESAN_KONFIRMASI_ULANG, 'telepon-koreksi': PESAN_NOMOR_DIKOREKSI });
+
+const POLA_TIDAK = /\b(?:tidak|enggak|engga|nggak|ngga|gak|ga|bukan|salah|keliru|belum)\b/;
+const POLA_YA = /\b(?:ya|iya|iyah|yap|yup|benar|betul|bener|sudah|udah|sip|oke|ok|okay|tepat|cocok)\b/;
+/** Jawaban penelepon atas pembacaan ulang nomor: 'ya', 'tidak', atau null bila tidak jelas. */
+export function jawabanKonfirmasi(ucapan) {
+  // "tidak salah" berarti benar, sedangkan "tidak, salah" berarti salah: dibedakan sebelum tanda baca dibuang.
+  const s = sederhanakan(String(ucapan ?? '').toLowerCase().replace(/\b(?:tidak|enggak|nggak|gak|ga)\s+(?:salah|keliru)\b/g, 'benar'));
+  if (POLA_TIDAK.test(s)) return 'tidak';
+  return POLA_YA.test(s) ? 'ya' : null;
 }
 
 /** Pesan dan suara saat nomor telepon belum diterima: penjelasannya bila ada angka yang terdengar, selain itu pesan baku. */

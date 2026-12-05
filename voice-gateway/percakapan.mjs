@@ -351,7 +351,7 @@ export class RiwayatPanggilan {
         if (korban === undefined) throw new SesiPenuh();
         this.sesi.delete(korban);
       }
-      s = { pesan: [], aktif: this.now(), diLuarTopik: 0, layanan: null, jenisInteraksi: null, eskalasi: null, cekRegistrasi: { ulangNama: 0, kandidat: null } };
+      s = { pesan: [], aktif: this.now(), diLuarTopik: 0, layanan: null, jenisInteraksi: null, eskalasi: null, nomorEskalasi: null, cekRegistrasi: { ulangNama: 0, kandidat: null } };
       this.sesi.set(id, s);
     }
     s.aktif = this.now();
@@ -416,12 +416,23 @@ export class RiwayatPanggilan {
   /** `pertanyaan` menjadi ringkasan tiket ESK untuk petugas, jadi deret nomor telepon di dalamnya disamarkan (NFR-13). */
   mulaiEskalasi(id, pertanyaan) {
     this.ambil(id);
-    this.sesi.get(id).eskalasi = samarkanDeretTelepon(pertanyaan);
+    Object.assign(this.sesi.get(id), { eskalasi: samarkanDeretTelepon(pertanyaan), nomorEskalasi: null });
   }
 
   selesaiEskalasi(id) {
     this.ambil(id);
-    this.sesi.get(id).eskalasi = null;
+    Object.assign(this.sesi.get(id), { eskalasi: null, nomorEskalasi: null });
+  }
+
+  /** Nomor telepon tiket eskalasi yang sudah dibacakan ulang dan menunggu dibenarkan penelepon, atau null. */
+  nomorEskalasi(id) {
+    this.ambil(id);
+    return this.sesi.get(id).nomorEskalasi;
+  }
+
+  tungguKonfirmasiNomor(id, nomor) {
+    this.ambil(id);
+    this.sesi.get(id).nomorEskalasi = nomor;
   }
 
   /** Keadaan tool cek_registrasi_bpom: jumlah permintaan ulang nama (BR-6) dan kandidat hasil ganda yang menunggu pilihan (REQ-1.5). */
