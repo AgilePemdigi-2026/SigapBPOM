@@ -22,17 +22,17 @@ Feature: Service Recapitulation and Report
     Then I should see the "PilihanFormatBerkas" element
     When I select "PDF" from "Format Berkas"
     And I press "Konfirmasi Unduh"
-    Then I should see the message "Laporan berhasil diunduh."
+    Then I should see "Laporan berhasil diunduh."
 
   Scenario: Selected period has no data (Alternative Path 1)
     Given I am on the "/rekap-laporan" page
     When I select "01-01-2025 s.d. 31-01-2025" from "Periode"
     And I press "Tampilkan"
-    Then I should see the message "Data tidak tersedia pada periode tersebut."
+    Then I should see "Data tidak tersedia pada periode tersebut."
 
   Scenario: Officer does not have export permission (Exception Path 1)
-    Given I am logged in as an officer without export permission
-    And I am on the "/rekap-laporan" page
+    Given I am on the "/rekap-laporan" page
+    And I do not have export permission
     And the service recapitulation is displayed
     When I press "Unduh Laporan"
-    Then I should see the message "Anda tidak memiliki hak akses ekspor data."
+    Then I should see "Anda tidak memiliki hak akses ekspor data."

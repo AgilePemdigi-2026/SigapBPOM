@@ -9,13 +9,13 @@ Feature: Complaint Handling
 
   Scenario: Complaint review is saved (Basic Path)
     Given I am on the "/pengaduan" page
-    When I press "Telaah" on a complaint with status "Belum Ditelaah"
+    When I press "Telaah"
     Then I should be on "/pengaduan/detail"
     And I should see the "StepperPenanganan" element
     When I select "Telaah Dokumen" from "Tindak Lanjut"
     And I fill in "Catatan Tindak Lanjut" with "Label produk tidak mencantumkan nomor izin edar."
     And I press "Simpan Telaah"
-    Then I should see the message "Hasil telaah tersimpan."
+    Then I should see "Hasil telaah tersimpan."
     And I should see "Sedang Ditelaah" in the "StatusPengaduan" element
 
   Scenario: Official response is saved (Basic Path)
@@ -23,7 +23,7 @@ Feature: Complaint Handling
     And the complaint status is "Sedang Ditelaah"
     When I fill in "Tanggapan" with "Produk telah ditelaah dan pelaku usaha diberi peringatan tertulis."
     And I press "Simpan Tanggapan"
-    Then I should see the message "Tanggapan tersimpan."
+    Then I should see "Tanggapan tersimpan."
     And I should see "Tanggapan Disusun" in the "StatusPengaduan" element
 
   # ADR 0006: tanggapan dikirim ke pelapor lewat WhatsApp dan pelapor ditandai sudah dihubungi sebelum tiket ditutup.
@@ -31,7 +31,7 @@ Feature: Complaint Handling
     Given I am on the "/pengaduan/detail" page
     And the complaint status is "Tanggapan Disusun"
     When I press "Tutup Tiket"
-    Then I should see the message "Tiket tidak dapat ditutup. Hubungi pelapor terlebih dahulu."
+    Then I should see "Tiket tidak dapat ditutup. Hubungi pelapor terlebih dahulu."
     And I should see "Tanggapan Disusun" in the "StatusPengaduan" element
 
   Scenario: Ticket is closed (Basic Path)
@@ -40,7 +40,7 @@ Feature: Complaint Handling
     When I press "Tandai sudah dihubungi"
     Then I should see "Sudah dihubungi" in the "StatusKontak" element
     When I press "Tutup Tiket"
-    Then I should see the message "Tiket ditutup."
+    Then I should see "Tiket ditutup."
     And I should see "Selesai" in the "StatusPengaduan" element
 
   Scenario: Reporter's number cannot be reached
@@ -49,7 +49,7 @@ Feature: Complaint Handling
     When I press "Nomor tidak valid"
     Then I should see "Nomor tidak dapat dihubungi" in the "StatusKontak" element
     When I press "Tutup Tiket"
-    Then I should see the message "Tiket ditutup."
+    Then I should see "Tiket ditutup."
     And I should see "Selesai" in the "StatusPengaduan" element
 
   Scenario: Complaint is outside BPOM authority (Alternative Path 1)
@@ -57,7 +57,7 @@ Feature: Complaint Handling
     When I select "Bukan Kewenangan BPOM" from "Tindak Lanjut"
     And I fill in "Catatan Tindak Lanjut" with "Produk berupa alat elektronik, bukan kewenangan BPOM."
     And I press "Simpan Telaah"
-    Then I should see the message "Pengaduan diteruskan ke instansi lain."
+    Then I should see "Pengaduan diteruskan ke instansi lain."
     And I should see "Diteruskan ke Instansi Lain" in the "StatusPengaduan" element
 
   Scenario: Complaint requires a field inspection (Alternative Path 2)
@@ -69,12 +69,12 @@ Feature: Complaint Handling
     When I fill in "Tanggal Pemeriksaan" with "15-10-2026"
     And I select "Balai Besar POM di Surabaya" from "Unit Pelaksana"
     And I press "Simpan Jadwal"
-    Then I should see the message "Jadwal pemeriksaan tersimpan."
+    Then I should see "Jadwal pemeriksaan tersimpan."
     And I should see "Menunggu Pemeriksaan" in the "StatusPengaduan" element
 
   Scenario: Closing a ticket without a saved response (Exception Path 1)
     Given I am on the "/pengaduan/detail" page
     And the complaint status is "Sedang Ditelaah"
     When I press "Tutup Tiket"
-    Then I should see the message "Tiket tidak dapat ditutup. Susun tanggapan terlebih dahulu."
+    Then I should see "Tiket tidak dapat ditutup. Susun tanggapan terlebih dahulu."
     And I should see "Sedang Ditelaah" in the "StatusPengaduan" element

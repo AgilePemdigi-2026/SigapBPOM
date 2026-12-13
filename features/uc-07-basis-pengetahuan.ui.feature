@@ -14,18 +14,18 @@ Feature: Knowledge Base Management
     When I fill in "Judul Materi" with "Ketentuan Izin Edar Suplemen Kesehatan"
     And I fill in "Rujukan Sumber" with "Peraturan BPOM Nomor 17 Tahun 2019"
     And I press "Simpan"
-    Then I should see the message "Materi siap digunakan sistem."
+    Then I should see "Materi siap digunakan sistem."
 
   Scenario: Obsolete material is deleted (Alternative Path 1)
     Given I am on the "/basis-pengetahuan" page
-    When I press "Hapus" on the material "Ketentuan Label Pangan Olahan 2018"
-    Then I should see the message "Materi ditandai tidak aktif."
+    When I press "Hapus Ketentuan Label Pangan Olahan 2018"
+    Then I should see "Materi ditandai tidak aktif."
 
   Scenario: Material relation is inspected on the knowledge graph (Alternative Path 2)
     Given I am on the "/basis-pengetahuan" page
     When I press "Graf Pengetahuan"
     Then I should see the "GrafPengetahuan" element
-    When I press "Suplemen Kesehatan" on the graph
+    When I press "Suplemen Kesehatan"
     Then I should see the "BagianDokumenTerindeks" element
 
   Scenario: Material is saved without a reference source (Exception Path 1)
@@ -34,4 +34,4 @@ Feature: Knowledge Base Management
     And I fill in "Judul Materi" with "Ketentuan Izin Edar Suplemen Kesehatan"
     And I fill in "Rujukan Sumber" with ""
     And I press "Simpan"
-    Then I should see the message "Rujukan sumber wajib diisi."
+    Then I should see "Rujukan sumber wajib diisi."

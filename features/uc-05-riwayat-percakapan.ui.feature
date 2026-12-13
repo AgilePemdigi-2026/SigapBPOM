@@ -16,10 +16,10 @@ Feature: Conversation Transcript Reading
     And I should see "0812****7890" in the "TranskripPercakapan" element
     When I fill in "Catatan Pemeriksaan" with "Perlu verifikasi ulang data pelapor"
     And I press "Simpan Catatan"
-    Then I should see the message "Catatan pemeriksaan tersimpan."
+    Then I should see "Catatan pemeriksaan tersimpan."
 
   Scenario: Inspection note is empty (Exception Path 1)
     Given I am on the "/riwayat-percakapan/detail" page
     When I fill in "Catatan Pemeriksaan" with ""
     And I press "Simpan Catatan"
-    Then I should see the message "Catatan pemeriksaan wajib diisi."
+    Then I should see "Catatan pemeriksaan wajib diisi."

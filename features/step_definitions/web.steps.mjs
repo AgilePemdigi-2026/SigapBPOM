@@ -1,9 +1,8 @@
-// Langkah web gaya Behat/Mink untuk skenario SRS Lampiran F (@ui). Kalimatnya dipakai apa adanya dari SRS.
-// Panel suara tidak bisa didengar atau diajak bicara oleh browser uji, jadi:
-// - "I should hear ..." memeriksa kalimat agen di transkrip panel, karena setiap kalimat yang diucapkan juga ditampilkan;
-// - "I say ..." mengetik ucapan di kolom ketik panel, yang diproses gateway dengan alur yang sama seperti ucapan suara;
-// - nomor tiket contoh di SRS (ADU-0456, ESK-0123) dicocokkan dengan nomor tiket yang benar-benar terbit (ADU-YYYYMMDD-NNNN,
-//   ESK-YYYYMMDD-NNNN).
+// Langkah web Behat/Mink untuk skenario SRS Lampiran F (@ui). Langkah aksi dan pemeriksaan memakai kosakata cheat sheet
+// Behat/Mink; hanya langkah persiapan data (Background, "And there is ...") yang khusus SIGAP. Panel suara tidak bisa didengar
+// atau diajak bicara oleh browser uji, jadi ucapan penelepon diketik di kolom ketik panel (diproses gateway dengan alur yang
+// sama seperti ucapan suara) dan kalimat agen diperiksa di transkrip panel (TranskripPercakapan). Nomor tiket contoh di SRS
+// (ADU-0456, ESK-0123) dicocokkan dengan nomor tiket yang benar-benar terbit (ADU-YYYYMMDD-NNNN, ESK-YYYYMMDD-NNNN).
 import { randomUUID } from 'node:crypto';
 import { After, Given, Then, When } from '@cucumber/cucumber';
 import { buatVektorTiruan } from '../../supabase/functions/_shared/adapter/embedding.ts';
@@ -72,6 +71,12 @@ async function isi(page, label, nilai) {
   throw new Error(`Kolom "${label}" tidak ditemukan`);
 }
 
+// Prasyarat yang ditulis sesudah "Given I am on ..." mengubah data yang dibaca server saat halaman dimuat, jadi halaman
+// yang sudah terbuka dimuat ulang.
+async function muatUlang(page) {
+  if (page.url().startsWith(URL_DASAR)) await page.reload();
+}
+
 async function masuk(page, email, password) {
   await page.goto(`${URL_DASAR}/login`);
   await isi(page, 'Email', email);
@@ -100,23 +105,19 @@ Given('I am logged in as a HaloBPOM officer', async function () {
   await this.page.waitForURL((u) => u.pathname === '/ringkasan', { timeout: TUNGGU_MS });
 });
 
-Given('I have failed to log in two times in a row', async function () {
-  // Kedua kegagalan menampilkan teks yang sama, jadi respons 401 dari server yang menjadi penanda tiap percobaan.
-  for (let i = 0; i < 2; i++) {
-    await isi(this.page, 'Email', AKUN_UJI.email);
-    await isi(this.page, 'Password', 'salahpassword');
-    const jawaban = this.page.waitForResponse((r) => new URL(r.url()).pathname === '/api/login', { timeout: TUNGGU_MS });
-    await tekan(this.page, 'Login');
-    const status = (await jawaban).status();
-    if (status !== 401) throw new Error(`Percobaan gagal ke-${i + 1} dijawab ${status}, bukan 401`);
-  }
-});
-
 When('I fill in {string} with {string}', async function (label, nilai) {
   await isi(this.page, label, nilai);
 });
 
+// Seperti Mink, "select" juga memilih tombol radio dalam grup berlabel (fieldset dengan legend, mis. "Provider AI"). Label
+// pilihan diklik seperti oleh petugas; pada grup yang dinonaktifkan klik itu tidak mengubah apa pun.
 When('I select {string} from {string}', async function (pilihan, label) {
+  const grup = this.page.getByRole('group', { name: label, exact: true }).filter({ visible: true }).first();
+  if (await grup.count()) {
+    const opsi = grup.locator('label').filter({ hasText: pilihan }).first();
+    await tunggu(opsi, `pilihan "${pilihan}" di grup "${label}"`);
+    return opsi.click({ force: await opsi.getByRole('radio').isDisabled() });
+  }
   const dialog = this.page.locator('dialog[open], [role="dialog"][aria-modal="true"]').filter({ visible: true });
   const lingkup = (await dialog.count()) ? [dialog.last(), this.page] : [this.page];
   for (const l of lingkup) {
@@ -140,18 +141,6 @@ When('I follow {string}', async function (nama) {
   const tautan = this.page.getByRole('link', { name: nama, exact: true }).filter({ visible: true }).first();
   await tunggu(tautan, `tautan "${nama}"`);
   await tautan.click();
-});
-
-When('I press {string} on the material {string}', async function (tombol, judul) {
-  const baris = this.page.locator('tr, li, .row').filter({ hasText: judul }).filter({ visible: true }).first();
-  await tunggu(baris, `materi "${judul}"`);
-  await tekan(this.page, tombol, baris);
-});
-
-When('I press {string} on a complaint with status {string}', async function (tombol, status) {
-  const baris = this.page.locator('tr, li, .row').filter({ hasText: status }).filter({ visible: true }).first();
-  await tunggu(baris, `pengaduan berstatus "${status}"`);
-  await tekan(this.page, tombol, baris);
 });
 
 Given('the complaint status is {string}', async function (statusLabel) {
@@ -189,25 +178,19 @@ Given('the complaint status is {string}', async function (statusLabel) {
   await tunggu(el.filter({ hasText: statusLabel }), `status pengaduan "${statusLabel}"`);
 });
 
-When('I press {string} on the graph', async function (simpul) {
-  const graf = elemen(this.page, 'GrafPengetahuan');
-  await tunggu(graf, 'GrafPengetahuan');
-  await graf.getByText(simpul, { exact: true }).first().click();
-});
-
-When('I say {string}', async function (ucapan) {
-  const kolom = elemen(this.page, 'PanelPercakapanSuara').locator('[data-input]');
-  await kolom.fill(ucapan);
-  await kolom.press('Enter');
-});
-
 Then('I should be on {string}', async function (path) {
   await this.page.waitForURL((u) => u.pathname === path, { timeout: TUNGGU_MS });
 });
 
-Then('I should see the message {string}', async function (pesan) {
-  // Persis, karena kotak informasi login mengutip pesan "Akses dikunci" yang belum tentu muncul.
-  await tunggu(this.page.getByText(pesan, { exact: true }).filter({ visible: true }).first(), `pesan "${pesan}"`);
+// Teks dicocokkan dengan satu elemen secara persis, karena kotak informasi login mengutip pesan "Akses dikunci" yang belum
+// tentu muncul. Konfirmasi bawaan browser (window.confirm) tidak ada di halaman; teksnya dicatat support/ui.mjs dan ikut
+// diperiksa, karena petugas juga melihatnya.
+Then('I should see {string}', async function (teks) {
+  const el = this.page.getByText(teks, { exact: true }).filter({ visible: true }).first();
+  for (const batas = Date.now() + TUNGGU_MS; Date.now() < batas; await this.page.waitForTimeout(200)) {
+    if (this.dialog?.includes(teks) || (await el.count())) return;
+  }
+  throw new Error(`Tidak terlihat dalam ${TUNGGU_MS / 1000} detik: "${teks}"`);
 });
 
 Then('I should see the {string} element', async function (nama) {
@@ -215,14 +198,24 @@ Then('I should see the {string} element', async function (nama) {
 });
 
 Then('I should see {string} in the {string} element', async function (teks, nama) {
-  const el = this.page.locator(`[data-name="${nama}"]`).filter({ visible: true }).filter({ hasText: teks }).first();
+  const pola = new RegExp(regexTeks(teks).replace(/\b(ADU|ESK)-\d+/g, '$1-[0-9-]+'));
+  const el = this.page.locator(`[data-name="${nama}"]`).filter({ visible: true }).filter({ hasText: pola }).first();
   await tunggu(el, `"${teks}" di elemen ${nama}`);
 });
 
-Then('I should hear {string}', async function (kalimat) {
-  const pola = new RegExp(regexTeks(kalimat).replace(/\b(ADU|ESK)-\d+/g, '$1-[0-9-]+'));
-  const transkrip = this.page.locator('[data-name="TranskripPercakapan"]').filter({ visible: true }).filter({ hasText: pola }).first();
-  await tunggu(transkrip, `kalimat agen "${kalimat}" di TranskripPercakapan`);
+// Tombol radio juga diperiksa, seperti Mink (mis. pilihan "Lokal (Ollama)" di grup Provider AI yang tersembunyi di labelnya).
+async function tercentang(page, label) {
+  const kotak = page.getByRole('checkbox', { name: label, exact: true }).or(page.getByRole('radio', { name: label, exact: true })).first();
+  await kotak.waitFor({ state: 'attached', timeout: TUNGGU_MS });
+  return kotak.isChecked();
+}
+
+Then('the {string} checkbox should be checked', async function (label) {
+  if (!(await tercentang(this.page, label))) throw new Error(`"${label}" tidak tercentang`);
+});
+
+Then('the {string} checkbox should not be checked', async function (label) {
+  if (await tercentang(this.page, label)) throw new Error(`"${label}" tercentang`);
 });
 
 // Data awal di Supabase lokal, lewat RPC yang sama dengan Voice Gateway.
@@ -316,12 +309,14 @@ Given('the local AI device is down', async function () {
   tiruan.aiLokal = { sehat: false, latensiMs: null };
   await mulaiTiruan();
   await tungguAiLokal(this.page, 'Gangguan');
+  await muatUlang(this.page);
 });
 
-Given('I do not have the right to change the AI provider', function () {
+Given('I do not have the right to change the AI provider', async function () {
   // Sesi tiruan hanya punya satu akun demo yang selalu berhak; hak_atur_ai hanya bisa dicabut di Supabase lokal.
   if (MODE_TIRUAN) return 'skipped';
   sqlLokal(`update public.petugas set hak_atur_ai = false where id = '${ID_AKUN_UJI}'`);
+  await muatUlang(this.page);
 });
 
 // Provider dikembalikan ke cloud agar run @ui berikutnya (UC-01, UC-02) tidak dijawab profil lokal lalu dieskalasi. Provider
@@ -342,34 +337,6 @@ After({ tags: '@REQ-4.5' }, async function () {
     });
   }
   if (galat.length) throw galat[0];
-});
-
-When('I choose {string} in the {string} element', async function (label, nama) {
-  const pilihan = elemen(this.page, nama).locator('label').filter({ hasText: label }).first();
-  await tunggu(pilihan, `pilihan "${label}" di elemen ${nama}`);
-  await pilihan.click();
-});
-
-Then('{string} should be the selected AI provider', async function (label) {
-  const radio = elemen(this.page, 'PanelProviderAi').getByRole('radio', { name: label, exact: true });
-  await radio.waitFor({ state: 'attached', timeout: TUNGGU_MS });
-  if (!(await radio.isChecked())) throw new Error(`Provider "${label}" tidak terpilih`);
-});
-
-Then('the AI provider options should be disabled', async function () {
-  const panel = elemen(this.page, 'PanelProviderAi');
-  await tunggu(panel, 'elemen PanelProviderAi');
-  for (const kontrol of [...(await panel.getByRole('radio').all()), panel.getByRole('button', { name: 'Simpan' })]) {
-    if (await kontrol.isEnabled()) throw new Error('Pilihan provider AI masih bisa diubah');
-  }
-});
-
-Then('I should be asked {string}', async function (teks) {
-  const batas = Date.now() + TUNGGU_MS;
-  while (!this.dialog?.includes(teks)) {
-    if (Date.now() > batas) throw new Error(`Konfirmasi "${teks}" tidak muncul; yang muncul: ${JSON.stringify(this.dialog ?? [])}`);
-    await this.page.waitForTimeout(200);
-  }
 });
 
 // UC-05 (Tabel B.6): percakapan selesai dengan transkrip yang menyebut nomor telepon, agar penyamaran view ucapan_petugas
@@ -408,9 +375,10 @@ Given('the service recapitulation is displayed', async function () {
 });
 
 // Hak ekspor diperiksa server di setiap permintaan (RPC boleh_ekspor), jadi cukup dicabut dari akun uji yang sudah login.
-Given('I am logged in as an officer without export permission', function () {
+Given('I do not have export permission', async function () {
   if (MODE_TIRUAN) return 'skipped';
   sqlLokal(`update public.petugas set hak_ekspor = false where id = '${ID_AKUN_UJI}'`);
+  await muatUlang(this.page);
 });
 
 After({ tags: '@uc-08' }, function () {

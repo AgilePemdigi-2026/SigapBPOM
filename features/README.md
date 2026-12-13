@@ -71,10 +71,13 @@ Profil `ui` sudah memuat semua `features/**/*.feature`, jadi menyebut satu file 
 
 ## Pemetaan langkah SRS ke browser
 
-Langkah ditulis sama persis dengan SRS (`features/step_definitions/web.steps.mjs`). Ada tiga hal yang tidak bisa dilakukan browser uji secara harfiah:
+Langkah ditulis sama persis dengan SRS (`features/step_definitions/web.steps.mjs`) dan mengikuti cheat sheet Behat/Mink: setiap skenario dimulai dengan `Given I am on the "<url>" page`, prasyarat lain menyusul dengan `And ...`, dan login petugas hanya ada di `Background`. Langkah aksi dan pemeriksaan memakai kosakata cheat sheet (`I go to`, `I press`, `I follow`, `I fill in "x" with "y"`, `I select "x" from "y"`, `I should see "x"`, `I should see "x" in the "y" element`, `I should see the "x" element`, `I should be on "x"`, `the "x" checkbox should (not) be checked`). Langkah persiapan data (`there is an active call`, `the local AI device is down`, `I do not have export permission`, dan sejenisnya) tetap khusus SIGAP; yang ditulis sesudah `Given I am on ...` memuat ulang halaman agar perubahan datanya terbaca.
 
-- `I should hear "..."`: setiap kalimat yang diucapkan agen juga ditampilkan di transkrip panel (`TranskripPercakapan`), jadi langkah ini memeriksa kalimat itu di sana.
-- `I say "..."`: ucapan diketik di kolom ketik panel. Gateway memprosesnya dengan alur yang sama seperti ucapan suara.
+Beberapa hal tidak bisa dilakukan browser uji secara harfiah:
+
+- Panel suara tidak bisa didengar atau diajak bicara. Ucapan penelepon diketik di kolom `Ketik pertanyaan untuk CS AI` lalu dikirim dengan `I press "Kirim"`; gateway memprosesnya dengan alur yang sama seperti ucapan suara. Setiap kalimat agen juga ditampilkan di transkrip panel, jadi diperiksa dengan `I should see "..." in the "TranskripPercakapan" element`.
 - Nomor tiket contoh di SRS (`ADU-0456`, `ESK-0123`) dicocokkan dengan nomor tiket yang benar-benar terbit (`ADU-YYYYMMDD-NNNN`, `ESK-YYYYMMDD-NNNN`).
+- `I should see "..."` mencocokkan satu elemen secara persis, dan juga memeriksa teks konfirmasi bawaan browser (`window.confirm`, mis. saat memilih AI Lokal yang sedang tidak aktif), yang disetujui otomatis seperti petugas menekan OK.
+- `I select "x" from "y"` juga memilih tombol radio dalam grup berlabel `y` (mis. grup `Provider AI`), dan `the "x" checkbox should be checked` juga berlaku untuk tombol radio, seperti di Mink.
 
 Elemen yang disebut skenario dicari lewat atribut `data-name` sesuai Lampiran B, misalnya `PanelPercakapanSuara`, `KartuStatistikLayanan`, `AntreanTiketEskalasi`, dan `FormulirMateri`. Prasyarat yang tersirat di SRS (petugas sudah login, ada tiket di antrean, ada materi yang akan dihapus, data registrasi cekbpom, jawaban AI) ditulis sebagai `Background`. Data uji disiapkan dan dibersihkan di Supabase lokal.
