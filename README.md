@@ -363,22 +363,106 @@ Total 24 poin dalam tiga sprint. **Sprint aktif: Sprint 3 (mulai Minggu 13).**
 
 ## Memulai
 
-Prasyarat: Git, Node.js 22.22 atau lebih baru (syarat Astro 7), dan npm.
+Panduan instalasi ini disusun bertahap. Langkah 1 dan 2 cukup untuk melihat halaman publik dan dashboard. Langkah 3 menjalankan stack lengkap seperti di CI, dan langkah 4 menambahkan suara serta AI asli.
+
+### Prasyarat
+
+| Perangkat | Dipakai untuk | Wajib |
+|---|---|---|
+| Git dan Node.js 22.22 atau lebih baru (syarat Astro 7) beserta npm | Semua langkah | Ya |
+| Docker Desktop atau Docker Engine | Supabase lokal (langkah 3) | Untuk stack lengkap |
+| [Supabase CLI](https://supabase.com/docs/guides/local-development/cli/getting-started) | Basis data, Auth, dan Edge Functions lokal (langkah 3) | Untuk stack lengkap |
+| Google Chrome | Uji penerimaan `@ui` lewat browser | Untuk `npm run test:bdd:ui` |
+| Kunci API ElevenLabs dan endpoint Hermes Agent | Suara dan jawaban AI asli (langkah 4) | Opsional |
+
+### 1. Clone dan pasang dependensi
 
 ```bash
 git clone https://github.com/AgilePemdigi-2026/SigapBPOM.git
 cd SigapBPOM
 bash scripts/setup-hooks.sh
+npm install
 ```
 
 `setup-hooks.sh` wajib dijalankan sekali setelah clone agar hook commit dan push aktif.
 
-Untuk menjalankan halaman publik dan dashboard tanpa Supabase, dengan akun demo yang tertera di halaman login:
+### 2. Mode cepat tanpa Supabase
+
+Halaman publik dan dashboard berjalan dengan sesi dan data tiruan. Akun demo tertera di halaman login.
 
 ```bash
-npm install
 SIGAP_SESI=tiruan npm run dev
 ```
+
+Buka `http://localhost:4321/homepage` untuk halaman publik dan `http://localhost:4321/login` untuk dashboard. Panel suara membutuhkan Voice Gateway (langkah 3 atau 4). Di server pengembangan, `http://localhost:4321/homepage?demo=produk-tunggal` memutar contoh percakapan tanpa gateway. Nama contoh lainnya ada di `src/lib/mock/transkripTiruan.ts`.
+
+### 3. Stack lokal lengkap
+
+Urutan ini sama dengan job `supabase` di CI. Jalankan setiap perintah di terminal terpisah.
+
+1. **Supabase lokal.** Seed memuat akun uji `petugas@halobpom.go.id` (password ada di `supabase/seed.sql`).
+
+   ```bash
+   supabase start
+   supabase db reset
+   supabase status -o env
+   ```
+
+   Catat `API_URL` dan `ANON_KEY` dari keluaran perintah terakhir.
+
+2. **Edge Functions.** Salin `supabase/functions/.env.example` menjadi `supabase/functions/.env`, isi misalnya `SIGAP_KUNCI_INTERNAL=kunci-uji-lokal` dan `SIGAP_KUNCI_LOGIN=kunci-login-lokal`, lalu:
+
+   ```bash
+   supabase functions serve --env-file supabase/functions/.env
+   ```
+
+3. **Voice Gateway** (port 8090). Tanpa kunci ElevenLabs dan Hermes, cekbpom dan jawaban AI dilayani server tiruan yang dinyalakan skenario uji di port 8091:
+
+   ```bash
+   PORT=8090 SUPABASE_URL=http://127.0.0.1:54321 SIGAP_KUNCI_INTERNAL=kunci-uji-lokal KORPUS_DIR=knowledge \
+     PENGETAHUAN_VEKTOR=1 CEKBPOM_AKTIF=1 CEKBPOM_BASE_URL=http://127.0.0.1:8091 HERMES_URL=http://127.0.0.1:8091 \
+     node voice-gateway/server.mjs
+   ```
+
+4. **Dashboard.** `SUPABASE_URL` dan `SUPABASE_ANON_KEY` harus ada di environment proses, bukan hanya di `.env`:
+
+   ```bash
+   SUPABASE_URL=http://127.0.0.1:54321 SUPABASE_ANON_KEY=<ANON_KEY dari langkah 1> SIGAP_KUNCI_LOGIN=kunci-login-lokal \
+     VOICE_GATEWAY_URL=http://127.0.0.1:8090 npm run dev
+   ```
+
+   Dev server meneruskan `/voice/*` ke gateway di port 8090. Login memakai akun seed dari langkah 1.
+
+Di Windows (PowerShell), isi environment dengan `$env:NAMA="nilai"` sebelum perintahnya.
+
+### 4. Suara dan AI asli
+
+Salin `voice-gateway/.env.example` menjadi `voice-gateway/.env`, lalu isi `ELEVENLABS_API_KEY`, `HERMES_URL`, `HERMES_API_KEY`, `SUPABASE_URL`, dan `SIGAP_KUNCI_INTERNAL`. Isi juga `CEKBPOM_AKTIF=1` tanpa `CEKBPOM_BASE_URL` agar data diambil dari cekbpom.pom.go.id. Jalankan gateway dengan:
+
+```bash
+node --env-file=voice-gateway/.env voice-gateway/server.mjs
+```
+
+Mode AI lokal (Ollama) dijelaskan di [Menyiapkan provider AI lokal](#menyiapkan-provider-ai-lokal-adr-0007).
+
+### 5. Menjalankan pengujian
+
+```bash
+npm test                 # uji unit
+npm run test:bdd         # uji penerimaan lapisan control
+npm run test:bdd:ui      # skenario SRS Lampiran F lewat browser, butuh stack langkah 3
+npx supabase test db     # uji basis data pgTAP, butuh Supabase lokal
+```
+
+Rincian uji `@ui` (variabel tambahan, laporan HTML di `test-results/bdd-ui/laporan.html`, dan mode tiruan) ada di [features/README.md](features/README.md).
+
+### 6. Deploy
+
+- **Dashboard:** `Dockerfile` di root (`docker build -t sigap-web . && docker run -p 4321:4321 --env-file .env sigap-web`). Coolify memakai berkas yang sama.
+- **Voice Gateway:** `voice-gateway/Dockerfile`, dijalankan bersama dashboard dengan Docker Compose dan Caddy sebagai reverse proxy HTTPS di VPS ([ADR 0004](docs/decisions/0004-caddy-reverse-proxy.md)).
+- **Supabase Cloud:** migrasi diterapkan otomatis lewat integrasi GitHub saat merge ke `main`. Langkah deploy Edge Functions, secret, dan indeks materi ada di [supabase/README.md](supabase/README.md).
+
+### Perintah npm
 
 | Perintah | Fungsi |
 |---|---|
