@@ -9,14 +9,14 @@ Feature: Officer Dashboard Login
     And I fill in "Password" with "halobpom2026"
     And I press "Login"
     Then I should be on "/ringkasan"
-    And I should see the message "Login berhasil!"
+    And I should see "Login berhasil!"
 
   Scenario: Failed login with empty fields (Exception Path 1)
     Given I am on the "/login" page
     When I fill in "Email" with ""
     And I fill in "Password" with ""
     And I press "Login"
-    Then I should see the message "Login gagal. Semua field harus diisi!"
+    Then I should see "Login gagal. Semua field harus diisi!"
     And I should be on "/login"
 
   Scenario: Failed login with wrong credentials (Exception Path 2)
@@ -24,14 +24,21 @@ Feature: Officer Dashboard Login
     When I fill in "Email" with "petugas@halobpom.go.id"
     And I fill in "Password" with "salahpassword"
     And I press "Login"
-    Then I should see the message "Login gagal. Email atau password Anda salah."
+    Then I should see "Login gagal. Email atau password Anda salah."
     And I should be on "/login"
 
   Scenario: Access is locked after three failed attempts (Exception Path 3)
     Given I am on the "/login" page
-    And I have failed to log in two times in a row
     When I fill in "Email" with "petugas@halobpom.go.id"
     And I fill in "Password" with "salahpassword"
     And I press "Login"
-    Then I should see the message "Akses dikunci sementara. Hubungi administrator."
+    Then I should see "Login gagal. Email atau password Anda salah."
+    When I fill in "Email" with "petugas@halobpom.go.id"
+    And I fill in "Password" with "salahpassword"
+    And I press "Login"
+    Then I should see "Login gagal. Email atau password Anda salah."
+    When I fill in "Email" with "petugas@halobpom.go.id"
+    And I fill in "Password" with "salahpassword"
+    And I press "Login"
+    Then I should see "Akses dikunci sementara. Hubungi administrator."
     And I should be on "/login"

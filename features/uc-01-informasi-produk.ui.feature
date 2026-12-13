@@ -1,6 +1,7 @@
 # Skenario penerimaan UC-01 dari SRS Lampiran F, Tabel B.2, dijalankan lewat browser (`npm run test:bdd:ui`).
-# Panel suara tidak bisa didengar browser uji: "I should hear" memeriksa kalimat agen di transkrip panel, "I say" mengetik
-# ucapan di kolom ketik panel, dan nomor tiket contoh ESK-0123 dicocokkan dengan nomor tiket yang benar-benar terbit.
+# Langkah memakai kosakata Behat/Mink: panel suara tidak bisa didengar browser uji, jadi ucapan penelepon diketik di kolom
+# "Ketik pertanyaan untuk CS AI" lalu dikirim, dan kalimat agen diperiksa di elemen TranskripPercakapan. Nomor tiket contoh
+# ESK-0123 dicocokkan dengan nomor tiket yang benar-benar terbit.
 # Background menuliskan prasyarat yang di SRS tersirat. Data registrasi cekbpom dan jawaban AI dilayani server tiruan
 # (features/support/tiruan.mjs). Materi rujukan sama dengan yang disimpan UC-07 Basic Path; jawaban AI tiruan tanpa kalimat
 # Sumber, jadi Alternative Path 1 membuktikan gateway menyusun sumbernya dari basis pengetahuan (REQ-1.6, NFR-8).
@@ -27,82 +28,93 @@ Feature: Voice Information Service
     Given I am on the "/homepage" page
     When I press "Telepon CS AI"
     Then I should see the "PanelPercakapanSuara" element
-    And I should hear "Tekan 1 untuk informasi produk, tekan 2 untuk pengaduan."
+    And I should see "Tekan 1 untuk informasi produk, tekan 2 untuk pengaduan." in the "TranskripPercakapan" element
     When I press "1"
-    Then I should hear "Silakan sebutkan nama produk atau pertanyaan Anda."
-    When I say "Susu Formula Sehat"
+    Then I should see "Silakan sebutkan nama produk atau pertanyaan Anda." in the "TranskripPercakapan" element
+    When I fill in "Ketik pertanyaan untuk CS AI" with "Susu Formula Sehat"
+    And I press "Kirim"
     Then I should see "Susu Formula Sehat" in the "TranskripPercakapan" element
-    And I should hear "Susu Formula Sehat terdaftar dengan nomor izin edar BPOM RI MD 865009001234, status izin Berlaku."
+    And I should see "Susu Formula Sehat terdaftar dengan nomor izin edar BPOM RI MD 865009001234, status izin Berlaku." in the "TranskripPercakapan" element
 
   Scenario: Education question is answered with its reference (Alternative Path 1)
     Given I am on the "/homepage" page
     When I press "Telepon CS AI"
     Then I should see the "PanelPercakapanSuara" element
-    And I should hear "Tekan 1 untuk informasi produk, tekan 2 untuk pengaduan."
+    And I should see "Tekan 1 untuk informasi produk, tekan 2 untuk pengaduan." in the "TranskripPercakapan" element
     When I press "1"
-    Then I should hear "Silakan sebutkan nama produk atau pertanyaan Anda."
-    When I say "Apa syarat izin edar suplemen kesehatan?"
+    Then I should see "Silakan sebutkan nama produk atau pertanyaan Anda." in the "TranskripPercakapan" element
+    When I fill in "Ketik pertanyaan untuk CS AI" with "Apa syarat izin edar suplemen kesehatan?"
+    And I press "Kirim"
     Then I should see "Apa syarat izin edar suplemen kesehatan?" in the "TranskripPercakapan" element
-    And I should hear "Suplemen kesehatan wajib memiliki izin edar BPOM sebelum diedarkan. Sumber: Peraturan BPOM Nomor 17 Tahun 2019."
+    And I should see "Suplemen kesehatan wajib memiliki izin edar BPOM sebelum diedarkan. Sumber: Peraturan BPOM Nomor 17 Tahun 2019." in the "TranskripPercakapan" element
 
   Scenario: Question is forwarded to an officer (Alternative Path 2)
     Given I am on the "/homepage" page
     When I press "Telepon CS AI"
     Then I should see the "PanelPercakapanSuara" element
-    And I should hear "Tekan 1 untuk informasi produk, tekan 2 untuk pengaduan."
+    And I should see "Tekan 1 untuk informasi produk, tekan 2 untuk pengaduan." in the "TranskripPercakapan" element
     When I press "1"
-    Then I should hear "Silakan sebutkan nama produk atau pertanyaan Anda."
-    When I say "Apakah obat batuk ini aman untuk ibu hamil?"
+    Then I should see "Silakan sebutkan nama produk atau pertanyaan Anda." in the "TranskripPercakapan" element
+    When I fill in "Ketik pertanyaan untuk CS AI" with "Apakah obat batuk ini aman untuk ibu hamil?"
+    And I press "Kirim"
     Then I should see "Apakah obat batuk ini aman untuk ibu hamil?" in the "TranskripPercakapan" element
-    And I should hear "Pertanyaan Anda akan diteruskan kepada petugas. Mohon sebutkan nomor telepon Anda."
-    When I say "081234567890"
-    Then I should hear "Nomor telepon Anda nol delapan satu dua, tiga empat lima enam, tujuh delapan sembilan nol. Apakah sudah benar?"
-    When I say "Ya"
-    Then I should hear "Nomor tiket Anda ESK-0123. Petugas akan menghubungi Anda melalui WhatsApp atau telepon untuk menyampaikan jawabannya."
+    And I should see "Pertanyaan Anda akan diteruskan kepada petugas. Mohon sebutkan nomor telepon Anda." in the "TranskripPercakapan" element
+    When I fill in "Ketik pertanyaan untuk CS AI" with "081234567890"
+    And I press "Kirim"
+    Then I should see "Nomor telepon Anda nol delapan satu dua, tiga empat lima enam, tujuh delapan sembilan nol. Apakah sudah benar?" in the "TranskripPercakapan" element
+    When I fill in "Ketik pertanyaan untuk CS AI" with "Ya"
+    And I press "Kirim"
+    Then I should see "Nomor tiket Anda ESK-0123. Petugas akan menghubungi Anda melalui WhatsApp atau telepon untuk menyampaikan jawabannya." in the "TranskripPercakapan" element
 
   Scenario: Product is not found in the registration data (Alternative Path 3)
     Given I am on the "/homepage" page
     When I press "Telepon CS AI"
     Then I should see the "PanelPercakapanSuara" element
-    And I should hear "Tekan 1 untuk informasi produk, tekan 2 untuk pengaduan."
+    And I should see "Tekan 1 untuk informasi produk, tekan 2 untuk pengaduan." in the "TranskripPercakapan" element
     When I press "1"
-    Then I should hear "Silakan sebutkan nama produk atau pertanyaan Anda."
-    When I say "Krim Pemutih Instan"
+    Then I should see "Silakan sebutkan nama produk atau pertanyaan Anda." in the "TranskripPercakapan" element
+    When I fill in "Ketik pertanyaan untuk CS AI" with "Krim Pemutih Instan"
+    And I press "Kirim"
     Then I should see "Krim Pemutih Instan" in the "TranskripPercakapan" element
-    And I should hear "Produk tidak ditemukan pada data registrasi BPOM. Tekan 2 untuk menyampaikan pengaduan."
+    And I should see "Produk tidak ditemukan pada data registrasi BPOM. Tekan 2 untuk menyampaikan pengaduan." in the "TranskripPercakapan" element
 
   Scenario: Product name matches more than one registration (Alternative Path 4)
     Given I am on the "/homepage" page
     When I press "Telepon CS AI"
     Then I should see the "PanelPercakapanSuara" element
-    And I should hear "Tekan 1 untuk informasi produk, tekan 2 untuk pengaduan."
+    And I should see "Tekan 1 untuk informasi produk, tekan 2 untuk pengaduan." in the "TranskripPercakapan" element
     When I press "1"
-    Then I should hear "Silakan sebutkan nama produk atau pertanyaan Anda."
-    When I say "Susu Formula"
+    Then I should see "Silakan sebutkan nama produk atau pertanyaan Anda." in the "TranskripPercakapan" element
+    When I fill in "Ketik pertanyaan untuk CS AI" with "Susu Formula"
+    And I press "Kirim"
     Then I should see "Susu Formula" in the "TranskripPercakapan" element
-    And I should hear "Ditemukan 5 produk. Pilih salah satu: Susu Formula Sehat, Susu Formula Prima, atau Susu Formula Bunda."
-    When I say "Susu Formula Sehat"
-    Then I should hear "Susu Formula Sehat terdaftar dengan nomor izin edar BPOM RI MD 865009001234, status izin Berlaku."
+    And I should see "Ditemukan 5 produk. Pilih salah satu: Susu Formula Sehat, Susu Formula Prima, atau Susu Formula Bunda." in the "TranskripPercakapan" element
+    When I fill in "Ketik pertanyaan untuk CS AI" with "Susu Formula Sehat"
+    And I press "Kirim"
+    Then I should see "Susu Formula Sehat terdaftar dengan nomor izin edar BPOM RI MD 865009001234, status izin Berlaku." in the "TranskripPercakapan" element
 
   Scenario: Question is outside the drug and food topic (Exception Path 1)
     Given I am on the "/homepage" page
     When I press "Telepon CS AI"
     Then I should see the "PanelPercakapanSuara" element
-    And I should hear "Tekan 1 untuk informasi produk, tekan 2 untuk pengaduan."
+    And I should see "Tekan 1 untuk informasi produk, tekan 2 untuk pengaduan." in the "TranskripPercakapan" element
     When I press "1"
-    Then I should hear "Silakan sebutkan nama produk atau pertanyaan Anda."
-    When I say "Berapa harga tiket kereta ke Jakarta?"
+    Then I should see "Silakan sebutkan nama produk atau pertanyaan Anda." in the "TranskripPercakapan" element
+    When I fill in "Ketik pertanyaan untuk CS AI" with "Berapa harga tiket kereta ke Jakarta?"
+    And I press "Kirim"
     Then I should see "Berapa harga tiket kereta ke Jakarta?" in the "TranskripPercakapan" element
-    And I should hear "Pertanyaan tersebut berada di luar cakupan layanan HaloBPOM."
+    And I should see "Pertanyaan tersebut berada di luar cakupan layanan HaloBPOM." in the "TranskripPercakapan" element
 
   Scenario: Product name is not clearly heard (Exception Path 2)
     Given I am on the "/homepage" page
     When I press "Telepon CS AI"
     Then I should see the "PanelPercakapanSuara" element
-    And I should hear "Tekan 1 untuk informasi produk, tekan 2 untuk pengaduan."
+    And I should see "Tekan 1 untuk informasi produk, tekan 2 untuk pengaduan." in the "TranskripPercakapan" element
     When I press "1"
-    Then I should hear "Silakan sebutkan nama produk atau pertanyaan Anda."
-    When I say "Su... Formu... Seh..."
-    Then I should hear "Maaf, nama produk kurang jelas. Mohon sebutkan kembali."
-    When I say "Susu Formula Sehat"
-    Then I should hear "Susu Formula Sehat terdaftar dengan nomor izin edar BPOM RI MD 865009001234, status izin Berlaku."
+    Then I should see "Silakan sebutkan nama produk atau pertanyaan Anda." in the "TranskripPercakapan" element
+    When I fill in "Ketik pertanyaan untuk CS AI" with "Su... Formu... Seh..."
+    And I press "Kirim"
+    Then I should see "Maaf, nama produk kurang jelas. Mohon sebutkan kembali." in the "TranskripPercakapan" element
+    When I fill in "Ketik pertanyaan untuk CS AI" with "Susu Formula Sehat"
+    And I press "Kirim"
+    Then I should see "Susu Formula Sehat terdaftar dengan nomor izin edar BPOM RI MD 865009001234, status izin Berlaku." in the "TranskripPercakapan" element

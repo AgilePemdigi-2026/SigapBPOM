@@ -8,8 +8,7 @@ Feature: Service Monitoring
     And there is a complaint ticket waiting for review
 
   Scenario: Service summary is displayed (Basic Path)
-    Given I am logged in as a HaloBPOM officer
-    When I go to "/ringkasan"
+    Given I am on the "/ringkasan" page
     Then I should see the "KartuStatistikLayanan" element
     And I should see the "DaftarKasusPerluTindakLanjut" element
     And I should see the "JumlahPanggilanBerjalan" element
@@ -35,4 +34,4 @@ Feature: Service Monitoring
     And there is no active call
     When I follow "Panggilan Berjalan"
     Then I should be on "/panggilan-berjalan"
-    And I should see the message "Tidak ada panggilan berjalan saat ini."
+    And I should see "Tidak ada panggilan berjalan saat ini."

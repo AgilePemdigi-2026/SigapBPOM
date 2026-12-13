@@ -11,22 +11,23 @@ Feature: AI Provider Selection (REQ-4.5)
 
   Scenario: Authorized officer switches to the local AI (REQ-4.5 Basic Path)
     Given I am on the "/pantau-ai-agent" page
-    When I choose "Lokal (Ollama)" in the "PanelProviderAi" element
+    When I select "Lokal (Ollama)" from "Provider AI"
     And I press "Simpan"
-    Then I should see the message "Provider AI berhasil diubah."
+    Then I should see "Provider AI berhasil diubah."
     When I go to "/pantau-ai-agent"
-    Then "Lokal (Ollama)" should be the selected AI provider
+    Then the "Lokal (Ollama)" checkbox should be checked
 
   Scenario: Officer without the right sees the options disabled (REQ-4.5 Alternative Path 1)
-    Given I do not have the right to change the AI provider
-    When I go to "/pantau-ai-agent"
-    Then the AI provider options should be disabled
-    And I should see the message "Anda tidak memiliki hak mengubah provider AI."
+    Given I am on the "/pantau-ai-agent" page
+    And I do not have the right to change the AI provider
+    When I select "Lokal (Ollama)" from "Provider AI"
+    Then the "Lokal (Ollama)" checkbox should not be checked
+    And I should see "Anda tidak memiliki hak mengubah provider AI."
 
   Scenario: Choosing Lokal while the local device is down asks for confirmation (REQ-4.5 Alternative Path 2)
-    Given the local AI device is down
-    And I am on the "/pantau-ai-agent" page
-    When I choose "Lokal (Ollama)" in the "PanelProviderAi" element
+    Given I am on the "/pantau-ai-agent" page
+    And the local AI device is down
+    When I select "Lokal (Ollama)" from "Provider AI"
     And I press "Simpan"
-    Then I should be asked "Perangkat AI lokal sedang tidak aktif. Selama mode Lokal dipakai, panggilan akan diteruskan ke petugas. Lanjutkan?"
-    And I should see the message "Provider AI berhasil diubah."
+    Then I should see "Perangkat AI lokal sedang tidak aktif. Selama mode Lokal dipakai, panggilan akan diteruskan ke petugas. Lanjutkan?"
+    And I should see "Provider AI berhasil diubah."

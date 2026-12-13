@@ -33,7 +33,7 @@ Before({ tags: '@ui' }, async function () {
     browser = await chromium.launch({ channel: channel === 'chromium' ? undefined : channel, headless: process.env.PW_HEADED !== '1' });
   }
   // Konteks baru per skenario: cookie, sessionStorage, dan izin mikrofon tidak terbawa antarskenario. Mikrofon tidak
-  // diizinkan, sehingga panel suara memakai kolom ketik untuk langkah "I say".
+  // diizinkan, sehingga ucapan penelepon diketik di kolom ketik panel suara.
   this.konteks = await browser.newContext({ locale: 'id-ID', timezoneId: 'Asia/Jakarta' });
   this.page = await this.konteks.newPage();
   // Konfirmasi seperti "Tandai ... tidak aktif?" disetujui, sama seperti petugas menekan OK. Teksnya dicatat untuk langkah
