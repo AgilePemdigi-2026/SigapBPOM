@@ -722,3 +722,12 @@ test('req_4_5_supabase: adapter memanggil ubah_provider_ai dan ambil_pengaturan_
   const rusak = supabasePalsu(() => new Response('bad', { status: 502 })).penyimpanan;
   await assert.rejects(rusak.ubahProviderAi('lokal'), (e: { kode?: number }) => e.kode === undefined);
 });
+
+test('req_4_5 hasil Hermes dari sebelum provider diganti tampil Belum terpantau, panggilan sesudahnya dinilai lagi', async () => {
+  const dengan = (waktu: string | null) => pantau(undefined, { periksa: async () => [{ nama: 'Voice Gateway', sehat: true, latensiMs: 5 }, { nama: 'Hermes', sehat: false, latensiMs: 20000, waktu }] });
+  const hermes = async (waktu: string | null) => (await dengan(waktu).pantauAgent()).komponen.find((k) => k.nama === 'Hermes');
+  // Provider tiruan diubah pada SEKARANG.
+  assert.deepEqual(await hermes(new Date(SEKARANG.getTime() - 60_000).toISOString()), { nama: 'Hermes', status: 'Belum terpantau', latensiMs: null });
+  assert.equal((await hermes(new Date(SEKARANG.getTime() + 60_000).toISOString()))?.status, 'Gangguan');
+  assert.equal((await hermes(null))?.status, 'Gangguan', 'gateway lama tanpa waktu');
+});

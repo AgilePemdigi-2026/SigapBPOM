@@ -9,7 +9,7 @@ import type { KomponenTersimpan, PemeriksaKesehatanAgent } from './PemantauanLay
 // Halaman pantau tidak boleh ikut macet saat gateway tidak menjawab.
 const BATAS_TUNGGU_MS = 3000;
 
-type HasilTerakhir = { sehat?: unknown; latensiMs?: unknown } | null | undefined;
+type HasilTerakhir = { sehat?: unknown; latensiMs?: unknown; waktu?: unknown } | null | undefined;
 
 export class PemeriksaKesehatanGateway implements PemeriksaKesehatanAgent {
   url: string;
@@ -45,7 +45,7 @@ export class PemeriksaKesehatanGateway implements PemeriksaKesehatanAgent {
     const latensiSuara = [stt.latensiMs, tts.latensiMs].filter((n): n is number => n !== null);
     const komponen: KomponenTersimpan[] = [
       { nama: 'Voice Gateway', sehat: true, latensiMs },
-      { nama: 'Hermes', ...kondisi(body.data?.hermes) },
+      { nama: 'Hermes', ...kondisi(body.data?.hermes), ...(typeof body.data?.hermes?.waktu === 'string' ? { waktu: body.data.hermes.waktu } : {}) },
       { nama: 'STT/TTS', sehat: stt.sehat && tts.sehat, latensiMs: latensiSuara.length ? Math.max(...latensiSuara) : null },
     ];
     // cekbpom: nonaktif berarti cek legalitas tidak tersedia; belum ada pencarian berarti belum bisa dipastikan,
