@@ -107,7 +107,7 @@ export interface PenyimpananPemantauan {
  * Hasil pemeriksaan satu komponen AI Agent dari endpoint health Voice Gateway. `sehat` null berarti komponen sengaja tidak
  * dipantau (AI Lokal tanpa OLLAMA_URL): tampil "Belum terpantau", bukan Gangguan.
  */
-export type KomponenTersimpan = { nama: string; sehat: boolean | null; latensiMs: number | null };
+export type KomponenTersimpan = { nama: string; sehat: boolean | null; latensiMs: number | null; waktu?: string | null };
 
 /** Layanan eksternal pemeriksa kesehatan AI Agent (PROJECT_RULES 4.3): endpoint health gateway, atau tiruan. */
 export interface PemeriksaKesehatanAgent {
@@ -475,14 +475,20 @@ export class PemantauanLayananController {
 
   /** T-F5.4-01: kesehatan komponen, rata-rata latensi tool, dan log tool terbaru. */
   async pantauAgent(): Promise<PantauAgent> {
-    const [hasil, log] = await Promise.all([
+    const [hasil, log, provider] = await Promise.all([
       // Gateway tidak terjangkau berarti semua komponen di belakangnya tidak bisa dipastikan sehat.
       (this.kesehatan?.periksa() ?? Promise.resolve([])).catch((): KomponenTersimpan[] => []),
       // Log yang gagal dibaca tidak boleh menutupi status komponen.
       (this.penyimpanan.ambilLogTool?.(BATAS_LOG_TOOL) ?? Promise.resolve([])).catch(() => null),
+      this.ambilProviderAi(),
     ]);
     const daftar = log ?? [];
     const perNama = new Map(hasil.map((k) => [k.nama, k]));
+    // REQ-4.5: hasil Hermes dari sebelum provider diganti milik provider lama, jadi Belum terpantau sampai panggilan berikutnya.
+    const hermes = perNama.get('Hermes');
+    if (hermes?.waktu && provider && Date.parse(hermes.waktu) < Date.parse(provider.diubahPada)) {
+      perNama.set('Hermes', { nama: 'Hermes', sehat: null, latensiMs: null });
+    }
     // cekbpom dipanggil lewat tool cek registrasi, jadi kondisinya diambil dari pemanggilan tool terakhir, selama
     // gateway terjangkau dan belum melaporkannya sendiri.
     const cekTerakhir = daftar.reduce<LogToolTersimpan | null>((t, l) => (l.namaTool === TOOL_CEK_REGISTRASI && (!t || l.waktu > t.waktu) ? l : t), null);
