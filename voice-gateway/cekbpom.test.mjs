@@ -158,7 +158,7 @@ test('req_1_3 token kedaluwarsa (419) membuka sesi baru sekali', async () => {
 });
 
 test('nfr_7 status izin yang tidak dikenal tidak ditebak sebagai Berlaku', async () => {
-  for (const STATUS of [undefined, '', 'Dibekukan']) {
+  for (const STATUS of ['', 'Dibekukan']) {
     const cek = new CekBpom({ fetch: fetchTiruan([{ ...baris(1), STATUS }]) });
     const hasil = await cekRegistrasi(cek, 'nomor izin edar MD 001234567');
     assert.equal(hasil.produk, undefined, `STATUS ${STATUS}`);
@@ -167,6 +167,17 @@ test('nfr_7 status izin yang tidak dikenal tidak ditebak sebagai Berlaku', async
   }
   const cek = new CekBpom({ fetch: fetchTiruan([{ ...baris(1), STATUS: 'Tidak Berlaku' }]) });
   assert.equal((await cek.cari({ nomor: 'MD 001' })).produk[0].status, 'Tidak Berlaku');
+});
+
+test('nfr_7 cekbpom tanpa kolom STATUS dicari dengan filter Berlaku, jadi barisnya berstatus Berlaku', async () => {
+  const kiriman = [];
+  const dasar = fetchTiruan([baris(1)]);
+  const cek = new CekBpom({ fetch: async (url, init) => { if (init?.body) kiriman.push(new URLSearchParams(init.body).get('status')); return dasar(url, init); } });
+  const { STATUS: _, ...tanpaStatus } = baris(1);
+  const cekBaru = new CekBpom({ fetch: async (url, init) => { if (init?.body) kiriman.push(new URLSearchParams(init.body).get('status')); return fetchTiruan([tanpaStatus])(url, init); } });
+  assert.equal((await cekBaru.cari({ nomor: 'MD 001' })).produk[0].status, 'Berlaku');
+  await cek.cari({ nomor: 'MD 002' });
+  assert.ok(kiriman.length && kiriman.every((s) => s === 'Berlaku'));
 });
 
 test('nfr_2 cek registrasi dihentikan setelah 5 detik dan diperlakukan sebagai gangguan', async (t) => {
