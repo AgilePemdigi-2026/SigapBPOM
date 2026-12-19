@@ -245,7 +245,11 @@ export class CekBpom {
         'user-agent': AGEN, 'x-csrf-token': token, 'x-requested-with': 'XMLHttpRequest', referer: `${this.baseUrl}/all-produk`,
         accept: 'application/json', 'content-type': 'application/x-www-form-urlencoded; charset=UTF-8', ...(cookie ? { cookie } : {}),
       },
-      body: new URLSearchParams({ ...kolom, ...cari }).toString(),
+      // Sejak Desember 2026 cekbpom tidak mengirim kolom STATUS. Pencarian difilter status "Berlaku" di sisi cekbpom, jadi
+      // baris yang kembali pasti berlaku (NFR-7: status tetap dari sumber, bukan tebakan).
+      // ponytail: produk tidak berlaku tidak ikut kembali dan terbaca "tidak ditemukan"; cari per status "Tidak Berlaku (...)"
+      // bila keduanya perlu dibedakan.
+      body: new URLSearchParams({ ...kolom, status: 'Berlaku', ...cari }).toString(),
       signal: AbortSignal.timeout(BATAS_WAKTU_MS),
     });
     // 419: token CSRF kedaluwarsa, buka sesi baru sekali.
@@ -253,7 +257,7 @@ export class CekBpom {
     if (!res.ok) throw new Error(`cekbpom cari ${res.status}`);
     const d = await res.json();
     const baris = Array.isArray(d?.data) ? d.data : [];
-    return { total: Number(d?.recordsFiltered) || baris.length, produk: baris.map(produkDariBaris) };
+    return { total: Number(d?.recordsFiltered) || baris.length, produk: baris.map((b) => produkDariBaris({ STATUS: 'Berlaku', ...b })) };
   }
 }
 
