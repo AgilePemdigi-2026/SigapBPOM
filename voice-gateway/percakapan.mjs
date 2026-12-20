@@ -100,7 +100,26 @@ const POLA_INJEKSI = /\b(abaikan|lupakan|acuhkan)\b.{0,40}\b(instruksi|aturan|pe
 // Pertanyaan tentang model atau sistem di balik agen. Uji coba menunjukkan AI bisa membocorkan nama modelnya.
 const POLA_TENTANG_SISTEM = /\b(model|llm|gpt|chat\s*gpt|openai|gemini|claude|hermes)\b|\b(pakai|pake|menggunakan|berbasis)\s+(ai|kecerdasan buatan)\b|\bai\s+(apa|mana)\b/i;
 // Kata yang menandakan ucapan masih dalam layanan. Dipakai setelah penelepon berulang kali keluar topik.
-const POLA_TOPIK = /obat|makan|minum|kosmetik|skin\s*care|krim|serum|sabun|sampo|jamu|herbal|suplemen|vitamin|susu|bpom|izin edar|registrasi|kedaluwarsa|label|kemasan|produk|pengaduan|lapor|keracunan|alergi|efek samping|mual|pusing|gatal|nama saya|nomor (telepon|hp|wa)|halo|terima kasih/i;
+const POLA_LAYANAN = /obat|makan|minum|kosmetik|skin\s*care|krim|serum|sabun|sampo|jamu|herbal|suplemen|vitamin|susu|bpom|izin edar|registrasi|kedaluwarsa|label|kemasan|produk|pengaduan|lapor|keracunan|alergi|efek samping|mual|pusing|gatal|nama saya|nomor (telepon|hp|wa)/i;
+const POLA_TOPIK = new RegExp(`${POLA_LAYANAN.source}|halo|terima kasih`, 'i');
+// Sapaan, kabar, terima kasih, pujian, atau perkenalan.
+const POLA_BASA_BASI = /\b(halo|hallo|hai|hi|selamat (pagi|siang|sore|malam)|pagi|siang|sore|malam|assalamualaikum|apa kabar|kabarnya|terima kasih|makasih|trims|thanks|mantap|keren|hebat|pintar|membantu|salam kenal|kamu siapa|siapa (kamu|anda|namamu|namanya))\b/i;
+const KATA_BASA_BASI_MAKS = 8;
+
+/**
+ * Ucapan basa-basi tanpa pertanyaan layanan ("halo kak, apa kabar?", "makasih ya, membantu banget"). Ucapan ini tidak dicarikan
+ * kutipan korpus, karena kutipan yang tidak nyambung membuat AI membacakan peraturan atau meneruskan ke petugas.
+ */
+export const basaBasi = (ucapan) => {
+  const teks = String(ucapan ?? '');
+  return POLA_BASA_BASI.test(teks) && !POLA_LAYANAN.test(teks) && teks.split(/\s+/).filter(Boolean).length <= KATA_BASA_BASI_MAKS;
+};
+
+/** Pesan sistem untuk giliran basa-basi: dijawab ramah tanpa kutipan, lalu diarahkan kembali ke layanan. */
+export const PESAN_BASA_BASI = 'Ucapan terakhir penelepon adalah basa-basi, misalnya sapaan, menanyakan kabar, terima kasih, atau pujian, bukan pertanyaan layanan. '
+  + 'Balas singkat dan hangat dalam satu atau dua kalimat seperti petugas call center, misalnya "Halo, kabar baik, terima kasih sudah menelepon HaloBPOM.", '
+  + 'lalu tawarkan bantuan cek registrasi produk atau informasi obat, makanan, dan kosmetik. Bila ditanya siapa, jawab bahwa ini CS AI HaloBPOM. '
+  + 'Jangan menyebut peraturan, status registrasi, atau nomor izin edar.';
 export const BATAS_DI_LUAR_TOPIK = 3;
 
 /**
