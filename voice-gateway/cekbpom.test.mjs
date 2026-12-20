@@ -322,3 +322,9 @@ test('req_1_3 nama yang memang tidak ada tetap kosong setelah pencarian per kata
   assert.equal(hasil.produk.length, 0);
   assert.ok(dikirim.some((d) => d.product_name === 'krim ajaib'), 'pasangan kata dicari');
 });
+
+test('req_1_3 "bagaimana dengan X, sudah terdaftar?" dicari di cekbpom, "bagaimana cara" tetap edukasi', () => {
+  assert.deepEqual(kueriProduk('bagaimana dengan susu UHT rasa strawberry apakah sudah terdaftar di BPOM?'), { nama: 'susu uht rasa strawberry' });
+  assert.deepEqual(kueriProduk('gimana dengan indomie goreng, udah terdaftar belum?'), { nama: 'indomie goreng' });
+  assert.equal(kueriProduk('bagaimana cara cek nomor registrasi?'), null);
+});

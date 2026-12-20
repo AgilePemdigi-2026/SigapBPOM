@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   BATAS_ULANG_NAMA, DEFINISI_TOOL, NAMA_TOOL, PESAN_BATAS_ULANG_NAMA, PESAN_NAMA_TIDAK_JELAS, PESAN_TIDAK_DITEMUKAN, cekRegistrasiBpom,
-  nomorPilihan, pesanHasilGanda, pesanProdukDitemukan, pesanSaranNama, saranDipilih,
+  kueriLanjutan, nomorPilihan, pesanHasilGanda, pesanProdukDitemukan, pesanSaranNama, saranDipilih,
 } from './alatCekRegistrasi.mjs';
 import { saranNama } from './namaMirip.mjs';
 import { PESAN_LAYANAN_1, PESAN_TAWARAN_PENUTUP } from './percakapan.mjs';
@@ -228,4 +228,11 @@ test('req_1_4 tanpa merek mirip, atau adapter tanpa cariMirip, tetap pesan kamus
   assert.equal(tanpaMirip.jawaban, PESAN_TIDAK_DITEMUKAN);
   const lama = await cekRegistrasiBpom(new CekBpomTiruan(), 'Apakah panteen terdaftar di BPOM?');
   assert.equal(lama.jawaban, PESAN_TIDAK_DITEMUKAN);
+});
+
+test('req_1_3 pertanyaan lanjutan memakai produk sebelumnya, varian lama diganti, kata khas berarti produk baru', () => {
+  assert.equal(kueriLanjutan('kalau yang rasa strawberry?', 'susu uht'), 'susu uht rasa strawberry');
+  assert.equal(kueriLanjutan('bagaimana dengan yang cokelat?', 'susu uht rasa strawberry'), 'susu uht cokelat');
+  assert.equal(kueriLanjutan('kalau indomie?', 'susu uht'), null);
+  assert.equal(kueriLanjutan('kalau yang rasa strawberry?', null), null);
 });

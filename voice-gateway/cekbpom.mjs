@@ -25,7 +25,8 @@ export const KODE_IZIN_EDAR = 'MD|ML|PIRT|NA|NB|NC|ND|NE|TR|TI|TL|TS|SD|SI|SL|DB
 const POLA_NOMOR = new RegExp(`\\b(${KODE_IZIN_EDAR})\\s?-?\\s?(\\d[\\d\\s]{5,16}\\d)\\b`, 'i');
 const POLA_NIAT = /\b(terdaftar|daftar|izin edar|nomor (izin|registrasi|bpom|edar)|registrasi|legal|resmi|cek ?bpom|ada bpom|sudah bpom|udah bpom|bpom nya|bpomnya|cek produk|cekin|cek(kan)?)\b/i;
 // Pertanyaan cara atau alasan ("bagaimana cara cek nomor registrasi?") dijawab dari korpus, bukan dicari di cekbpom.
-const POLA_EDUKASI = /\b(bagaimana|gimana|cara|kenapa|mengapa|apa itu|apa arti|artinya|maksudnya|syarat|biaya|berapa lama)\b/i;
+// "Bagaimana dengan / kalau X" menanyakan produk lain, bukan cara, jadi tidak dihitung edukasi.
+const POLA_EDUKASI = /\b((?:bagaimana|gimana)(?! (?:dengan|kalau|kalo|yang)\b)|cara|kenapa|mengapa|apa itu|apa arti|artinya|maksudnya|syarat|biaya|berapa lama)\b/i;
 // Ucapan pengaduan atau keluhan ("mau daftar pengaduan", "kulit saya gatal") tetap di alurnya sendiri, bukan dicari di cekbpom.
 const POLA_PENGADUAN = /\b(pengaduan|mengadu|lapor|melapor|laporkan|keluhan|efek samping|gatal|alergi)\b/i;
 const POLA_TANYA = /\b(apa|apakah|bagaimana|gimana|kenapa|mengapa|kapan|berapa|siapa|dimana|bolehkah|bisakah)\b|\?/i;
@@ -35,7 +36,7 @@ const POLA_TERPOTONG = /[a-z0-9]+(?:\.{2,}|…)(?=[\s,.?!]|$)/gi;
 const KATA_ISI = new Set(`apakah apa ya yah yang itu ini tuh sudah udah belum blm terdaftar daftar di ke dari bpom badan pom pengawas obat
   makanan izin edar nomor no registrasi produk cek cekin cekkan cekbpom coba tolong mohon bisa minta mau ingin tanya saya aku gw legal resmi
   aman asli ada punya kah nya dong deh sih cari carikan cariin kak bang bu ibu pak bapak mas mbak halo terima kasih makasih nama merek merk namanya kalau kalo gak
-  nggak enggak tidak ga apa-apa status statusnya sekarang masih dan atau dengan untuk`.split(/\s+/));
+  nggak enggak tidak ga apa-apa status statusnya sekarang masih dan atau dengan untuk bagaimana gimana terus trus lalu`.split(/\s+/));
 
 /**
  * Ambil kueri cek registrasi dari ucapan: `{ nomor }` bila menyebut nomor izin edar, `{ nama }` bila bertanya status registrasi

@@ -4,7 +4,7 @@
 // tidak jelas dijawab dengan kalimat baku tanpa memanggil AI, sehingga status dan nomor izin edar tidak mungkin dikarang
 // model. Gangguan cekbpom diteruskan ke Hermes sebagai pesan sistem.
 import { KANDIDAT_MAKS, cekRegistrasi, hasilProduk, kueriProduk, namaKurangJelas } from './cekbpom.mjs';
-import { kemiripan } from './namaMirip.mjs';
+import { jenisProduk, kataUmum, kemiripan } from './namaMirip.mjs';
 import { PESAN_LAYANAN_1, PESAN_TAWARAN_PENUTUP } from './percakapan.mjs';
 
 export const NAMA_TOOL = 'cek_registrasi_bpom';
@@ -68,7 +68,24 @@ export function nomorPilihan(ucapan, jumlah) {
   return nomor && nomor <= jumlah ? nomor : null;
 }
 
-const KEADAAN_AWAL = Object.freeze({ ulangNama: 0, kandidat: null, saran: null });
+const KEADAAN_AWAL = Object.freeze({ ulangNama: 0, kandidat: null, saran: null, namaTerakhir: null });
+// Ucapan lanjutan yang merujuk produk sebelumnya ("kalau yang rasa strawberry?", "bagaimana dengan yang cokelat?").
+const POLA_LANJUTAN = /^\s*(kalau|kalo|terus|trus|lalu|bagaimana dengan|gimana dengan|yang)\b/i;
+
+/**
+ * Lanjutan pertanyaan produk sebelumnya: sisa kata yang semuanya kata umum (rasa, varian, jenis) menggantikan varian nama terakhir
+ * ("susu uht rasa strawberry" lalu "kalau yang cokelat?" menjadi "susu uht cokelat").
+ * Kata khas ("kalau indomie?") berarti produk baru, jadi null.
+ * ponytail: hanya menempel varian ke nama terakhir; ganti dengan penulisan ulang kueri oleh model bila rujukan lebih rumit.
+ */
+export function kueriLanjutan(ucapan, namaTerakhir) {
+  if (!namaTerakhir || !POLA_LANJUTAN.test(String(ucapan ?? ''))) return null;
+  const sisa = kueriProduk(`cek ${ucapan}`)?.nama?.split(' ');
+  if (!sisa?.length || !sisa.every(kataUmum)) return null;
+  const lama = namaTerakhir.split(' ').filter((k) => !kataUmum(k) || jenisProduk(k));
+  const baru = sisa.filter((k) => !lama.includes(k));
+  return baru.length ? [...lama, ...baru].join(' ') : null;
+}
 
 /**
  * Saran nama yang dipilih penelepon: nomornya, namanya (boleh salah dengar lagi), atau "iya", yang berarti saran pertama
@@ -102,7 +119,7 @@ function kandidatBernama(ucapan, kandidat) {
 function tunggal(produk, dasar) {
   return {
     ...dasar, jalur: 'tunggal', jawaban: `${pesanProdukDitemukan(produk)} ${PESAN_TAWARAN_PENUTUP}`, konteks: null,
-    produk: hasilProduk({ produk: [produk] }), keadaan: KEADAAN_AWAL,
+    produk: hasilProduk({ produk: [produk] }), keadaan: dasar.keadaan ?? KEADAAN_AWAL,
   };
 }
 
@@ -112,7 +129,10 @@ function tunggal(produk, dasar) {
  * `{ jalur, jawaban, konteks, produk, keadaan }`: `jawaban` kalimat baku yang langsung dibacakan tanpa AI, atau `konteks`
  * pesan sistem untuk Hermes. `produk` adalah HasilProduk untuk kartu panel, dan `keadaan` disimpan untuk giliran berikutnya.
  */
-export async function cekRegistrasiBpom(cekBpom, ucapan, { jawabanTerakhir = '', ulangNama = 0, kandidat = null, saran = null, namaSaja = false, saatMencari = () => {} } = {}) {
+export async function cekRegistrasiBpom(cekBpom, ucapan, { jawabanTerakhir = '', ulangNama = 0, kandidat = null, saran = null, namaTerakhir = null, namaSaja = false, saatMencari = () => {} } = {}) {
+  const lanjutan = kueriLanjutan(ucapan, namaTerakhir);
+  if (lanjutan) return cekRegistrasiBpom(cekBpom, lanjutan, { namaSaja: true, saatMencari });
+
   // REQ-1.4: penelepon memilih salah satu saran nama mirip; nama itu dicari ulang seperti disebut langsung.
   const saranPilihan = saran?.length ? saranDipilih(ucapan, saran) : null;
   if (saranPilihan) return cekRegistrasiBpom(cekBpom, saranPilihan.kueri, { namaSaja: true, saatMencari });
@@ -134,18 +154,18 @@ export async function cekRegistrasiBpom(cekBpom, ucapan, { jawabanTerakhir = '',
     return { ...dasar, jalur: 'tidak_jelas', jawaban: PESAN_NAMA_TIDAK_JELAS, konteks: null, keadaan: { ulangNama: ulangNama + 1, kandidat: null, saran: null } };
   }
 
-  const dasar = { kueri: cek.kueri, data: cek.data, galat: cek.galat, total: cek.data?.total ?? null, produk: cek.produk, keadaan: KEADAAN_AWAL };
+  const dasar = { kueri: cek.kueri, data: cek.data, galat: cek.galat, total: cek.data?.total ?? null, produk: cek.produk, keadaan: { ...KEADAAN_AWAL, namaTerakhir: cek.kueri.nama ?? null } };
   // NFR-7: cekbpom gagal tidak pernah menjadi "tidak ditemukan"; Hermes diminta menyampaikan gangguan tanpa status apa pun.
   if (!cek.data) return { ...dasar, jalur: 'gagal', jawaban: null, konteks: cek.konteks };
   const { produk } = cek.data;
   if (!produk.length) {
     // REQ-1.4: nama yang tidak ditemukan dicocokkan dengan merek yang bunyinya mirip; tanpa saran tetap pesan kamus.
     const mirip = cek.kueri.nama ? await cariMirip(cekBpom, cek.kueri.nama) : [];
-    if (mirip.length) return { ...dasar, jalur: 'saran', jawaban: pesanSaranNama(mirip), konteks: null, keadaan: { ulangNama: 0, kandidat: null, saran: mirip } };
+    if (mirip.length) return { ...dasar, jalur: 'saran', jawaban: pesanSaranNama(mirip), konteks: null, keadaan: { ...dasar.keadaan, saran: mirip } };
     return { ...dasar, jalur: 'tidak_ditemukan', jawaban: PESAN_TIDAK_DITEMUKAN, konteks: null };
   }
   if (produk.length === 1) return tunggal(produk[0], dasar);
   // REQ-1.5, BR-7: jumlah hasil dan paling banyak tiga kandidat dibacakan dengan kalimat baku, lalu penelepon memilih nomor atau namanya.
   const kandidatBaru = produk.slice(0, KANDIDAT_MAKS);
-  return { ...dasar, jalur: 'ganda', jawaban: pesanHasilGanda(cek.data.total, kandidatBaru), konteks: null, keadaan: { ulangNama: 0, kandidat: kandidatBaru, saran: null } };
+  return { ...dasar, jalur: 'ganda', jawaban: pesanHasilGanda(cek.data.total, kandidatBaru), konteks: null, keadaan: { ...dasar.keadaan, kandidat: kandidatBaru } };
 }
