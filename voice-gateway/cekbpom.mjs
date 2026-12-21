@@ -121,6 +121,8 @@ function uraikanUcapan(ucapan, setelahMenu1) {
   // Satuan dipisah dari angka ("189ml" menjadi "189 ml"). "-nya" dilepas agar "edarnya" dibuang dan "lotionnya" dicari "lotion".
   // ponytail: kata berakhiran "nya" minimal tujuh huruf dianggap bersufiks; merek yang memang berakhiran "nya" ikut terpotong.
   const kata = teks.toLowerCase().replace(/\b(selamat (pagi|siang|sore|malam)|thank you)\b/g, ' ').replace(/(\d)(ml|mg|gr|g|gram|kg|l|lt|liter|cc)\b/g, '$1 $2')
+    // "Pond's" menjadi "ponds" agar tidak terpecah jadi "pond s".
+    .replace(/([a-z])['’]s\b/g, '$1s')
     .replace(/[^a-z0-9\s-]+/g, ' ').split(/\s+/).filter(Boolean).map((k) => (k.length >= 7 && k.endsWith('nya') ? k.slice(0, -3) : k));
   const niat = (POLA_NIAT.test(teks) && (POLA_PERINTAH_CEK.test(teks) || !POLA_TANYA_ATURAN.test(teks)))
     || (!kondisi && POLA_NIAT_TAMBAHAN.test(teks) && !POLA_TANYA_UMUM.test(teks))
@@ -254,10 +256,17 @@ export class CekBpom {
     // Sebagian kueri gagal tetap dipakai bila ada hasil; tanpa hasil jangan disimpulkan "tidak ditemukan" (NFR-7).
     if (ok.length <= kataMerek.length && !unik.size) throw new Error('cekbpom cari gagal');
     if (!unik.size) {
-      const cadangan = await this.cariPerKata(kueri.nama).catch(() => null);
-      if (cadangan?.produk.length) return cadangan;
+      // Ukuran kemasan ("250 ml") jarang tertulis di nama produk cekbpom, jadi cadangan mencari tanpa ukuran.
+      const longgar = kueri.nama.replace(/\b\d+(?:[.,]\d+)? (?:ml|mg|gr|g|gram|kg|l|lt|liter|cc)\b/g, ' ').replace(/\s+/g, ' ').trim() || kueri.nama;
+      const [cadangan, frasa] = await Promise.all([this.cariPerKata(longgar).catch(() => null), this.cariFrasaMerek(longgar).catch(() => null)]);
+      // Varian yang cocok lebih dulu; hasil merek tanpa varian yang cocok dipakai terakhir.
+      if (cadangan?.produk.length && !(frasa?.produk.length && !frasa.varianTidakTercantum && cadangan.produk.length > frasa.produk.length)) return cadangan;
+      if (frasa?.produk.length) return frasa;
     }
-    return { total: Math.max(...ok.map((h) => h.total), unik.size), produk: [...unik.values()].slice(0, 10) };
+    // Merek yang memuat lebih banyak kata yang diucapkan lebih dulu: ULTRA MILK sebelum ULTRAGOAT untuk "ultra milk coklat".
+    const skor = (p) => kueri.nama.split(' ').filter((k) => String(p.merek ?? '').toLowerCase().includes(k)).length;
+    const produk = [...unik.values()].sort((a, b) => skor(b) - skor(a));
+    return { total: Math.max(...ok.map((h) => h.total), unik.size), produk: produk.slice(0, 10) };
   }
 
   /**
@@ -292,6 +301,33 @@ export class CekBpom {
       produk = semua.filter((p) => memuatSemuaKata(p, wajib) && kata.filter((k) => memuatKata(teksProduk(p), k)).length >= 2);
     }
     return { total: produk.length, produk: produk.slice(0, 10) };
+  }
+
+  /**
+   * Cadangan untuk merek beberapa kata ("ultra milk", "tolak angin", "kapal api", "bear brand gold"): frasa dua atau tiga kata
+   * berurutan dicari di kolom merek, frasa terpanjang yang ada hasilnya dipakai. Sisa kata disaring di nama, merek, dan
+   * pendaftar ("sido muncul"). Bila varian yang disebut tidak tercantum di nama produk mana pun ("special mix"), produk
+   * bermerek itu tetap dikembalikan dengan `varianTidakTercantum`, agar AI menyampaikan mereknya terdaftar tanpa mengklaim
+   * variannya (NFR-7).
+   * ponytail: frasa merek ditebak dari urutan kata; ganti dengan penguraian merek dan varian oleh model bila rujukan lebih rumit.
+   */
+  async cariFrasaMerek(nama) {
+    const kata = nama.split(' ').filter(Boolean);
+    const frasa = [3, 2].flatMap((n) => kata.slice(0, kata.length - n + 1).map((_, i) => kata.slice(i, i + n)))
+      .filter((f) => !jenisProduk(f[0]) && f.some((k) => !kataUmum(k)) && f.join(' ').length >= 6).slice(0, 5);
+    if (!frasa.length) return null;
+    const tenggat = new Promise((siap) => { setTimeout(siap, BATAS_WAKTU_CADANGAN_MS, null).unref?.(); });
+    const hasil = await Promise.all(frasa.map((f) => Promise.race([this.kirimKolom({ product_brand: f.join(' '), length: String(BARIS_MEREK_MAKS) }).catch(() => null), tenggat])));
+    // Frasa terpanjang yang variannya cocok lebih dulu; bila tak ada, frasa terpanjang yang ada hasilnya.
+    const calon = frasa.map((f, i) => {
+      if (!hasil[i]?.produk.length) return null;
+      const wajib = kata.filter((k) => !f.includes(k) && !jenisProduk(k) && !bolehDiabaikan(k));
+      return { f, wajib, hasil: hasil[i], cocok: hasil[i].produk.filter((p) => memuatSemuaKata(p, wajib)) };
+    }).filter(Boolean);
+    const pas = calon.find((c) => c.cocok.length);
+    if (pas) return { total: pas.cocok.length, produk: pas.cocok.slice(0, 10) };
+    const [m] = calon;
+    return m ? { total: m.hasil.total, produk: m.hasil.produk.slice(0, 10), varianTidakTercantum: m.wajib.join(' '), merek: m.f.join(' ') } : null;
   }
 
   /**
@@ -336,7 +372,8 @@ export class CekBpom {
   }
 }
 
-const teksProduk = (p) => `${p.nama} ${p.merek}`;
+// Pendaftar ikut dicocokkan: "tolak angin sido muncul" menyebut pabriknya, bukan nama produk.
+const teksProduk = (p) => `${p.nama} ${p.merek} ${p.pendaftar ?? ''}`;
 
 /** Nama atau merek produk memuat setiap kata secara longgar: persis, padanan, ejaan mirip, atau spasi diabaikan (namaMirip.mjs). */
 const memuatSemuaKata = (p, kata) => kata.every((k) => memuatKata(teksProduk(p), k));
@@ -395,6 +432,12 @@ Tidak ada produk yang cocok. Sampaikan bahwa produk tidak ditemukan pada data re
   }
   const daftar = hasil.produk.slice(0, KANDIDAT_MAKS).map((p, i) =>
     `${i + 1}. ${p.nama}${p.merek && p.merek !== p.nama ? `, merek ${p.merek}` : ''}, nomor izin edar ${p.nomorIzinEdar}, status ${p.status}, pendaftar ${p.pendaftar}${p.berlakuSampai ? `, berlaku sampai ${p.berlakuSampai}` : ''}`).join('\n');
+  if (hasil.varianTidakTercantum) {
+    return `${kepala}
+Varian "${hasil.varianTidakTercantum}" tidak tercantum di nama produk mana pun. Yang ditemukan: ${hasil.total} produk berlaku bermerek "${hasil.merek}", misalnya:
+${daftar}
+Sampaikan bahwa merek ${hasil.merek} punya produk terdaftar, tetapi varian "${hasil.varianTidakTercantum}" tidak tertulis di data cekbpom, jadi belum bisa dipastikan. Minta penelepon menyebut nomor izin edar di kemasan untuk memastikan. Sebutkan hanya data di atas dan jangan menilai aman tidaknya produk.`;
+  }
   const arahan = hasil.total > 1
     ? `Ada ${hasil.total} produk yang cocok. Sebutkan jumlahnya dan paling banyak tiga teratas secara singkat beserta nomor urutnya, lalu minta penelepon menyebut nomor pilihannya, atau nama yang lebih lengkap atau nomor izin edar di kemasan bila produknya belum ada.`
     : 'Sampaikan nama, nomor izin edar, dan status produk ini secara singkat.';

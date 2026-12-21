@@ -447,3 +447,27 @@ test('req_1_3 "bagaimana dengan X, sudah terdaftar?" dicari di cekbpom, "bagaima
   assert.deepEqual(kueriProduk('gimana dengan indomie goreng, udah terdaftar belum?'), { nama: 'indomie goreng' });
   assert.equal(kueriProduk('bagaimana cara cek nomor registrasi?'), null);
 });
+
+test('req_1_3 nama panjang: frasa merek, pendaftar, ukuran dibuang, dan varian yang tidak tercantum tidak diklaim', async () => {
+  const data = {
+    'kapal api': [{ ...baris(1), PRODUCT_NAME: 'Minuman Serbuk Kopi + Gula', PRODUCT_BRANDS: 'Kapal Api' }],
+    'tolak angin': [{ ...baris(2), PRODUCT_NAME: 'Lozenges', PRODUCT_BRANDS: 'TOLAK ANGIN', REGISTRAR: 'INDUSTRI JAMU DAN FARMASI SIDO MUNCUL' }],
+    'ultra milk': [{ ...baris(3), PRODUCT_NAME: 'Susu UHT Rasa Cokelat', PRODUCT_BRANDS: 'ULTRA MILK' }],
+  };
+  const fetch = async (url, opsi = {}) => {
+    if (url.endsWith('/all-produk')) return new Response('<meta name="csrf-token" content="tok">');
+    const f = new URLSearchParams(opsi.body);
+    const rows = !f.get('product_name') ? data[f.get('product_brand')] ?? [] : [];
+    return Response.json({ recordsFiltered: rows.length, data: rows });
+  };
+  const cek = new CekBpom({ fetch });
+  const kapal = await cek.cari(kueriProduk('apakah kopi kapal api special mix terdaftar di bpom'));
+  assert.equal(kapal.varianTidakTercantum, 'special mix');
+  assert.equal(kapal.merek, 'kapal api');
+  assert.match(pesanCekBpom({ nama: 'kopi kapal api special mix' }, kapal), /varian "special mix" tidak tertulis/);
+  const tolak = await cek.cari(kueriProduk('tolak angin sido muncul ada izinnya?'));
+  assert.deepEqual([tolak.varianTidakTercantum, tolak.produk.map((p) => p.nomorIzinEdar)], [undefined, ['MD 002']]);
+  const ultra = await cek.cari(kueriProduk('ultra milk coklat 250 ml udah ada izin edarnya?'));
+  assert.deepEqual(ultra.produk.map((p) => p.nomorIzinEdar), ['MD 003']);
+  assert.equal(kueriProduk("pond's age miracle registered ga")?.nama, 'ponds age miracle');
+});

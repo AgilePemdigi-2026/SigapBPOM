@@ -37,6 +37,10 @@ export const PESAN_NAMA_TIDAK_JELAS = 'Maaf, nama produk kurang jelas. Mohon seb
 export const pesanHasilGanda = (total, kandidat) =>
   `Ditemukan ${total} produk. Pilih salah satu: ${new Intl.ListFormat('id', { type: 'disjunction' }).format(kandidat.map((p) => p.nama))}.`;
 
+/** Merek ditemukan, varian yang disebut tidak tertulis di nama produk cekbpom mana pun. */
+export const pesanVarianTidakTercantum = ({ merek, total, varianTidakTercantum }) =>
+  `Merek ${merek.replace(/(^|\s)\S/g, (h) => h.toUpperCase())} punya ${total} produk terdaftar, tetapi varian ${varianTidakTercantum} tidak tercantum di data BPOM. Mohon sebutkan nomor izin edar di kemasan agar bisa saya pastikan.`;
+
 /** Definisi tool format function-calling OpenAI, dipakai sebagai kontrak nama dan parameter tool. */
 export const DEFINISI_TOOL = Object.freeze({
   type: 'function',
@@ -195,6 +199,8 @@ export async function cekRegistrasiBpom(cekBpom, ucapan, { jawabanTerakhir = '',
     if (mirip.length) return { ...dasar, jalur: 'saran', jawaban: pesanSaranNama(mirip), konteks: null, keadaan: { ...dasar.keadaan, saran: mirip } };
     return { ...dasar, jalur: 'tidak_ditemukan', jawaban: PESAN_TIDAK_DITEMUKAN, konteks: null };
   }
+  // NFR-7: mereknya terdaftar tetapi varian yang disebut tidak tercantum ("kapal api special mix"); variannya tidak diklaim.
+  if (cek.data.varianTidakTercantum) return { ...dasar, jalur: 'varian', jawaban: pesanVarianTidakTercantum(cek.data), konteks: null };
   if (produk.length === 1) return tunggal(produk[0], dasar);
   // REQ-1.5, BR-7: jumlah hasil dan paling banyak tiga kandidat dibacakan dengan kalimat baku, lalu penelepon memilih nomor atau namanya.
   const kandidatBaru = produk.slice(0, KANDIDAT_MAKS);
