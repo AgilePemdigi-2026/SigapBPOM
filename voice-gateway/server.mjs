@@ -748,7 +748,7 @@ async function giliran(req, res, url) {
 }
 
 /**
- * POST /voice/stt-realtime {id}: alamat WebSocket STT realtime dengan token sekali pakai untuk satu sesi mendengarkan.
+ * POST /voice/stt-realtime {id, tahan?}: alamat WebSocket STT realtime dengan token sekali pakai untuk satu sesi mendengarkan.
  * 404 bila dimatikan atau kunci ElevenLabs tidak ada; panel lalu memakai rekam lalu unggah (/voice/giliran audio).
  */
 async function sesiSttRealtime(req, res) {
@@ -758,7 +758,8 @@ async function sesiSttRealtime(req, res) {
   try { body = JSON.parse((await bacaBody(req, JSON_MAKS_BYTE)).toString('utf8')); } catch { throw new ErrorGateway(400, 'Permintaan tidak valid.'); }
   if (!idPanggilanSah(body?.id)) throw new ErrorGateway(400, 'Permintaan tidak valid.');
   const token = await kondisi.ukur('stt', () => buatTokenSttRealtime(ELEVENLABS_KEY));
-  return kirim(res, 200, 'success', 'OK', { url: alamatSttRealtime(token) });
+  // `tahan`: mode tahan untuk bicara, ucapan ditetapkan panel saat tombol dilepas.
+  return kirim(res, 200, 'success', 'OK', { url: alamatSttRealtime(token, { manual: body.tahan === true }) });
 }
 
 async function suara(req, res, token) {
