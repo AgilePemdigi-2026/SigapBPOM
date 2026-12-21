@@ -30,7 +30,8 @@ const POLA_NOMOR = new RegExp(`\\b(${KODE_CEKBPOM})\\s?-?\\s?(\\d[\\d\\s]{5,16}\
 const POLA_NOMOR_POLOS = new RegExp(`\\b(${KODE_CEKBPOM})\\s?-?\\s?(\\d[\\d\\s]{5,16}\\d)\\b`, 'i');
 const POLA_NIAT = /\b(terdaftar|daftar|izin edar|nomor (izin|registrasi|bpom|edar)|registrasi|legal|resmi|cek ?bpom|ada bpom|sudah bpom|udah bpom|bpom nya|bpomnya|cek produk|cekin|cek(kan)?)\b/i;
 // Penanda registrasi tambahan: bentuk "-nya" ("izin edarnya", "registrasinya"), ejaan "ijin", "nomor reg", dan istilah Inggris.
-// Hanya dihitung bila pertanyaan status menutup klausanya:
+// Hanya dihitung bila pertanyaan status menutup ucapan (bukan klausa sebelum koma: "izin edarnya sudah ada, sekarang mau tanya
+// soal iklan"), dan bukan sesudah "yang" ("kosmetik yang ijinnya belum keluar"):
 // - paling jauh lima kata sesudah penanda ("scarlett izin edarnya ada ga", "nomor reg minyak kayu putih cap lang ada ngga");
 // - "ada" tepat sebelum penanda di akhir ucapan bertanda tanya atau ditutup "ga/belum" ("tolak angin ada izin edarnya?"), bukan
 //   pernyataan ("pabrik saya sudah ada izin edarnya");
@@ -39,9 +40,9 @@ const POLA_NIAT = /\b(terdaftar|daftar|izin edar|nomor (izin|registrasi|bpom|eda
 const TAG_TANYA = '(?:\\s+(?:ga|gak|gk|nggak|ngga|enggak|engga|tidak|belum|blm|belom|kah|ya|yah|kak|dong|sih|kan|nih))*\\s*';
 const PENANDA_TAMBAHAN = '(?:(?:izin|ijin) (?:edar|bpom)(?:nya)?|(?:izin|ijin|registrasi)nya|nomor (?:reg|ijin)(?:nya)?)';
 const POLA_NIAT_TAMBAHAN = new RegExp([
-  `\\b${PENANDA_TAMBAHAN}(?:\\s+[a-z0-9]+){0,5}?\\s+(?:(?:udah|sudah|udh|sdh|masih)\\s+)?(?:ada|terdaftar|keluar|belum|blm)${TAG_TANYA}(?:[,.?!]|$)`,
+  `(?<!\\byang )\\b${PENANDA_TAMBAHAN}(?:\\s+[a-z0-9]+){0,5}?\\s+(?:(?:udah|sudah|udh|sdh|masih)\\s+)?(?:ada|terdaftar|keluar|belum|blm)${TAG_TANYA}[?.!\\s]*$`,
   `\\b(?:(?:udah|sudah|udh|sdh|masih)\\s+)?ada\\s+${PENANDA_TAMBAHAN}(?:\\s+(?:ga|gak|gk|nggak|ngga|enggak|engga|tidak|belum|blm|belom|kah)\\b${TAG_TANYA}|\\s*\\?)[?.!\\s]*$`,
-  `\\b(?:registered|approved)(?:\\s+(?:di|by|oleh))?(?:\\s+bpom)?${TAG_TANYA}(?:[,.?!]|$)`,
+  `\\b(?:registered|approved)(?:\\s+(?:di|by|oleh))?(?:\\s+bpom)?${TAG_TANYA}[?.!\\s]*$`,
   '\\b(?:udh|sdh) bpom\\b',
 ].join('|'), 'i');
 // Penanda tambahan di atas hanya berlaku tanpa tanda pertanyaan umum: aturan atau kewajiban ("suplemen wajib punya izin bpom
