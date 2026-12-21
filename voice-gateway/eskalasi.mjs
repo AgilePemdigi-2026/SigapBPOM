@@ -18,28 +18,24 @@ const POLA_MEDIS = [
   // "... untuk ibu hamil", "bagi penderita diabetes": kondisi sebagai sasaran pemakaian tetap medis walau ada kata registrasi.
   new RegExp(`\\b(untuk|bagi|buat)\\b( ibu| orang| pasien)? (${KONDISI})\\b`),
   /\b(aman|boleh|bahaya|berbahaya)\b.*\b(diminum|dikonsumsi|dimakan|dipakai|digunakan|minum|konsumsi)\b/,
-  /\b(dosis|takaran|aturan minum|overdosis|interaksi obat|diagnosis)\b/,
-  // "obat apa yang/buat ..." meminta rekomendasi; "itu obat apa" hanya menanyakan identitas produk, dicek di cekbpom.
-  /\bobat (apa\b.*\b(yang|untuk|buat|bagi|biar|supaya|agar|kalau|kalo)\b|yang cocok|yang bagus|yang ampuh)/,
+  /\b(dosis|takaran|aturan minum|efek samping|overdosis|interaksi obat|alergi|keracunan|diagnosis)\b/,
+  /\bobat (apa|yang cocok|yang bagus|yang ampuh)\b/,
   /\b(saya|anak saya|ibu saya|bapak saya|suami saya|istri saya)\b.*\b(sakit|demam|batuk|pilek|pusing|mual|muntah|diare|gatal|ruam|sesak|nyeri)\b/,
 ];
 
 // "Apakah ..." tentang kondisi tertentu juga medis, kecuali pertanyaan registrasi produk yang namanya memuat anak atau bayi.
 const POLA_TANYA_KONDISI = new RegExp(`\\bapakah\\b.*\\b(${KONDISI})\\b`);
 
-// Kejadian yang dialami penelepon butuh petugas, kecuali yang ditanyakan hanya cara melaporkannya (edukasi).
-const POLA_KEJADIAN = /\b(efek samping|alergi|keracunan)\b/;
-const POLA_CARA_LAPOR = /\b(cara|caranya|prosedur|gimana|bagaimana|kemana|ke mana)\b.*\b(lapor|melapor|melaporkan|laporan|pengaduan|mengadu)\b|\b(lapor|melapor|melaporkan)\b.*\b(cara|caranya|prosedur|gimana|bagaimana|kemana|ke mana)\b/;
-// Penelepon meminta dilayani manusia ("mau ngomong sama petugas aja", "sambungkan ke cs manusia").
-const PETUGAS = 'petugas|operator|cs manusia|agen manusia|manusia|orang asli|orang beneran';
-const POLA_MINTA_PETUGAS = new RegExp(`\\b(sambung|sambungkan|disambungkan|hubungkan|dihubungkan|alihkan|dialihkan|ngomong|bicara|berbicara|ngobrol|minta)\\b.*\\b(${PETUGAS})\\b|\\b(${PETUGAS}) (aja|saja)\\b`);
+// Penelepon meminta dilayani manusia ("mau ngomong sama petugas aja", "sambungkan ke cs manusia"). Kata kerja harus langsung
+// diikuti petugas, paling jauh dua kata sambung, agar "minta cek milo, kata petugas toko" tidak ikut tertangkap. Cerita
+// ("tadi sudah bicara dengan petugas apotek") bukan permintaan.
+const POLA_MINTA_PETUGAS = /(?<!\b(?:sudah|udah|tadi|pernah|habis|abis) )\b(sambung|sambungkan|disambungkan|hubungkan|dihubungkan|alihkan|dialihkan|ngomong|bicara|berbicara|ngobrol)\s+(?:(?:dengan|sama|ama|ke|kepada|langsung|aja|saja|dong)\s+){0,2}(petugas|operator|cs manusia|agen manusia|manusia|orang asli)\b/;
 
 /** Ucapan berisi pertanyaan medis atau keamanan konsumsi, atau permintaan dilayani manusia, yang diteruskan ke petugas. */
 export const butuhPetugas = (ucapan) => {
   const s = sederhanakan(ucapan);
   // REQ-1.3: "Apakah Paracetamol Sirup Anak sudah terdaftar?" dicek di cekbpom; niat registrasi memakai pendeteksi jalur cek.
-  return POLA_MEDIS.some((p) => p.test(s)) || (POLA_KEJADIAN.test(s) && !POLA_CARA_LAPOR.test(s))
-    || POLA_MINTA_PETUGAS.test(s) || (POLA_TANYA_KONDISI.test(s) && !kueriProduk(ucapan));
+  return POLA_MEDIS.some((p) => p.test(s)) || POLA_MINTA_PETUGAS.test(s) || (POLA_TANYA_KONDISI.test(s) && !kueriProduk(ucapan));
 };
 
 // "lapan" lazim diucapkan untuk delapan. Belasan dan puluhan ("tiga belas", "dua puluh satu") juga lazim saat menyebut nomor.

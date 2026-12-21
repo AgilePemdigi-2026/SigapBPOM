@@ -52,17 +52,26 @@ test('nfr_6 pertanyaan medis dan keamanan konsumsi diteruskan ke petugas', () =>
     // Permintaan dilayani manusia.
     'saya mau ngomong sama petugas aja',
     'bisa sambungkan ke cs manusia',
-    'operator aja deh',
+    // Kejadian yang sedang dialami tetap ke petugas walau penelepon juga menanyakan cara melapor (NFR-6, REQ-1.7).
+    'anak saya keracunan makanan gimana, harus lapor kemana?',
+    'saya alergi parah habis pakai krim ini, gimana caranya lapor',
+    'efek samping obat itu gimana cara laporin',
+    'paracetamol itu obat apa ya',
   ]) assert.ok(butuhPetugas(u), u);
   for (const u of [
     'Apa bedanya obat bebas dan obat keras?',
     'Apa syarat izin edar suplemen kesehatan?',
     'Bagaimana cara cek nomor registrasi kosmetik?',
     'Apa tugas BPOM?',
-    // Menanyakan identitas produk atau cara melapor bukan nasihat medis.
-    'GKL 0123456789 A1 itu obat apa',
-    'cara lapor efek samping obat ke bpom gimana',
     'petugas bpom tugasnya apa',
+    // Kata petugas atau manusia yang bukan permintaan dilayani manusia; cek registrasi tidak boleh terblokir.
+    'minta cek milo, kata petugas toko udah terdaftar',
+    'minta tolong cek produk ini, petugas apotek bilang aman',
+    'minta nomor telepon petugas bpom daerah',
+    'saya minta izin edar, petugas bilang harus daftar online',
+    'bisa bicara soal tugas petugas bpom',
+    'saya minta info obat untuk hewan bisa dipakai manusia ga',
+    'tadi sudah bicara dengan petugas apotek',
   ]) assert.ok(!butuhPetugas(u), u);
 });
 
