@@ -10,7 +10,8 @@ import {
 } from './percakapan.mjs';
 import { KatalogMateriSupabase, Korpus } from './pengetahuan.mjs';
 import { CekBpom, labelKueri, tabelCek } from './cekbpom.mjs';
-import { NAMA_TOOL as TOOL_CEK_REGISTRASI, PESAN_NAMA_TIDAK_JELAS, PESAN_TIDAK_DITEMUKAN, cekRegistrasiBpom } from './alatCekRegistrasi.mjs';
+import { NAMA_TOOL as TOOL_CEK_REGISTRASI, PESAN_NAMA_TIDAK_JELAS, PESAN_TIDAK_DITEMUKAN, cekDenganTulisUlang } from './alatCekRegistrasi.mjs';
+import { PenulisUlangHermes } from './tulisUlang.mjs';
 import {
   NAMA_TOOL as TOOL_PENGETAHUAN, PencariPengetahuanSupabase, cariBasisPengetahuan, kalimatSumber, pesanBasisPengetahuan, sumberUntukPanel,
 } from './alatPengetahuan.mjs';
@@ -581,8 +582,19 @@ async function giliran(req, res, url) {
       const tCek = Date.now();
       const keadaanCek = riwayat.cekRegistrasi(id);
       // Panel Cari Produk di halaman publik mulai mengetik kueri saat pencarian dimulai, lalu menampilkan tabel sebelum AI menjawab.
+      // Kueri yang gagal diurai kata kunci ditulis ulang oleh Hermes dengan konteks percakapan, memakai profil provider giliran
+      // ini (REQ-4.6: mode lokal tidak pernah ke cloud). Tokennya masuk anggaran AI penelepon.
+      const tulisUlang = async (ucapan) => {
+        const target = targetHermes(await providerDibaca, PROFIL_HERMES);
+        // Tanpa kunci cloud (pengembangan lokal) tidak ada Hermes yang bisa ditanya.
+        if (!target || (target.provider === PROVIDER.CLOUD && !HERMES_KEY)) return null;
+        const { nama, token } = await new PenulisUlangHermes({ url: target.url, kunci: target.kunci, model: target.model }).tulisUlang(ucapan, riwayat.ambil(id).slice(0, -1));
+        if (token) anggaranAi.catat(ip, id, token);
+        console.info(JSON.stringify({ ev: 'tulis_ulang', berhasil: Boolean(nama), token }));
+        return nama;
+      };
       const cek = cekBpom && riwayat.layanan(id) !== 2
-        ? await cekRegistrasiBpom(cekBpom, transkrip, { ...keadaanCek, jawabanTerakhir: riwayat.jawabanTerakhir(id), saatMencari: (k) => tulis({ jenis: 'cari', kueri: labelKueri(k) }) })
+        ? await cekDenganTulisUlang(cekBpom, transkrip, { ...keadaanCek, jawabanTerakhir: riwayat.jawabanTerakhir(id), saatMencari: (k) => tulis({ jenis: 'cari', kueri: labelKueri(k) }) }, tulisUlang)
         : null;
       // Kandidat hasil ganda dan saran nama mirip hanya berlaku untuk giliran tepat sesudahnya.
       riwayat.aturCekRegistrasi(id, cek?.keadaan ?? { ...keadaanCek, kandidat: null, saran: null });
