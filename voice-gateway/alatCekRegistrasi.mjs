@@ -3,7 +3,7 @@
 // menjalankan tool ini atas nama agen lewat adapter cekbpom (cekbpom.mjs). Hasil tunggal, hasil ganda, hasil kosong, dan nama
 // tidak jelas dijawab dengan kalimat baku tanpa memanggil AI, sehingga status dan nomor izin edar tidak mungkin dikarang
 // model. Gangguan cekbpom diteruskan ke Hermes sebagai pesan sistem.
-import { KANDIDAT_MAKS, cekRegistrasi, hasilProduk, kueriProduk, namaKurangJelas } from './cekbpom.mjs';
+import { KANDIDAT_MAKS, cekRegistrasi, hasilProduk, kataIsi, kueriProduk, namaKurangJelas } from './cekbpom.mjs';
 import { jenisProduk, kataUmum, kemiripan, memuatKata } from './namaMirip.mjs';
 import { PESAN_LAYANAN_1, PESAN_TAWARAN_PENUTUP } from './percakapan.mjs';
 
@@ -69,37 +69,46 @@ export function nomorPilihan(ucapan, jumlah) {
 }
 
 const KEADAAN_AWAL = Object.freeze({ ulangNama: 0, kandidat: null, saran: null, namaTerakhir: null });
-// Ucapan lanjutan yang merujuk produk sebelumnya ("kalau yang rasa strawberry?", "makasih, kalau milo?").
-const POLA_LANJUTAN = /^\s*(?:(?:oke|ok|sip|iya|ya|makasih|terima kasih)[\s,.!]+)?(kalau|kalo|terus|trus|lalu|bagaimana dengan|gimana dengan|yang)\b/i;
+// Ucapan lanjutan yang merujuk produk sebelumnya ("kalau yang rasa strawberry?", "makasih, kalau milo?"). Grup 2 menangkap
+// "yang"/"merk" setelah penanda, grup 3 kata pertama sesudahnya.
+const POLA_LANJUTAN = /^\s*(?:(?:oke|ok|sip|iya|ya|makasih|terima kasih)[\s,.!]+)?(kalau|kalo|terus|trus|lalu|bagaimana dengan|gimana dengan|yang)\b((?:\s+(?:yang|merk|merek)\b)*)(?:\s+([a-z0-9]+))?/i;
 // Kata tanya selain "bagaimana/gimana dengan": "kalau sudah kedaluwarsa masih boleh dipakai?" pertanyaan lain, bukan produk.
-const POLA_TANYA_LAIN = /\b(apa|apakah|kenapa|mengapa|kapan|berapa|siapa|dimana|boleh|bolehkah|bisa|bisakah|masih|harus)\b/i;
+const POLA_TANYA_LAIN = /\b(apa|apakah|kenapa|mengapa|kapan|berapa|siapa|dimana|mana|boleh|bolehkah|bisa|bisakah|masih|harus)\b/i;
 
 /**
- * Lanjutan pertanyaan produk sebelumnya. Sisa kata yang semuanya kata umum (rasa, varian, jenis) menggantikan varian nama
- * terakhir ("susu uht rasa strawberry" lalu "kalau yang cokelat?" menjadi "susu uht cokelat"); jenis produk baru menggantikan
- * jenis lama ("scarlett serum" lalu "kalau body lotionnya?" menjadi "scarlett body lotion"). Kata khas setelah "yang" adalah
- * varian merek yang sama ("indomie goreng" lalu "kalau yang kuah?" menjadi "indomie kuah"); tanpa "yang", atau dengan
- * "merk", berarti produk baru ("bagaimana dengan sarimi", "terus yang merk emina?").
- * ponytail: merek dianggap kata khas pertama nama terakhir; ganti dengan merek hasil cekbpom atau penulisan ulang kueri oleh
- * model bila rujukan lebih rumit.
+ * Lanjutan pertanyaan produk sebelumnya, atau null. `nama` dicari; `umum` bila kata barunya hanya kata umum; `cadangan` dicari
+ * bila `nama` tidak ditemukan.
+ * - Kata umum (rasa, varian, jenis) menggantikan varian nama terakhir ("susu uht rasa strawberry" lalu "kalau yang cokelat?"
+ *   menjadi "susu uht cokelat"); jenis produk baru menggantikan jenis lama ("scarlett serum" lalu "kalau body lotionnya?").
+ * - Kata khas setelah "yang" ditempel ke nama terakhir ("kecap bango" lalu "terus yang manis" menjadi "kecap bango manis"),
+ *   dengan cadangan kata baru saja karena bisa juga merek lain ("cek indomie" lalu "kalau yang sedaap").
+ * - Kata khas setelah "kalau" atau "bagaimana dengan" tanpa "yang", atau dengan "merk", adalah produk baru ("kalau milo?",
+ *   "terus yang merk emina?"). "Terus/lalu X" tanpa "yang" bukan produk baru ("terus hasilnya").
+ * Kata pertama sesudah penanda harus calon nama: "kalau udah ga berlaku", "yang tadi ya kak" bukan lanjutan.
+ * ponytail: penanda dan urutan kata tetap; ganti dengan penulisan ulang kueri oleh model bila rujukan lebih rumit.
  */
-export function kueriLanjutan(ucapan, namaTerakhir) {
+function uraiLanjutan(ucapan, namaTerakhir) {
   const teks = String(ucapan ?? '');
+  const m = teks.match(POLA_LANJUTAN);
   // "Yang ketiga aja" memilih kandidat, bukan varian.
-  if (!namaTerakhir || !POLA_LANJUTAN.test(teks) || nomorPilihan(teks, KANDIDAT_MAKS)) return null;
+  if (!namaTerakhir || !m || nomorPilihan(teks, KANDIDAT_MAKS)) return null;
   const sisa = kueriProduk(`cek ${teks}`)?.nama?.split(' ');
   if (!sisa?.length) return null;
-  if (sisa.every(kataUmum)) {
-    const gantiJenis = sisa.some(jenisProduk);
-    const lama = namaTerakhir.split(' ').filter((k) => (!kataUmum(k) || jenisProduk(k)) && !(gantiJenis && jenisProduk(k)));
-    const baru = sisa.filter((k) => !lama.includes(k));
-    return baru.length ? [...lama, ...baru].join(' ') : null;
+  const umum = sisa.every(kataUmum);
+  const yang = /^yang$/i.test(m[1]) || /\byang\b/i.test(m[2]);
+  const merk = /\b(merk|merek)\b/i.test(m[2]);
+  if (!umum) {
+    if (POLA_TANYA_LAIN.test(teks) || !m[3] || kataIsi(m[3])) return null;
+    if (merk || !yang) return /^(terus|trus|lalu)$/i.test(m[1]) && !merk ? null : { nama: sisa.join(' '), umum };
   }
-  if (POLA_TANYA_LAIN.test(teks)) return null;
-  const merek = namaTerakhir.split(' ').find((k) => k.length >= 3 && !kataUmum(k));
-  const varian = /\byang\b/i.test(teks) && !/\b(merk|merek)\b/i.test(teks) && merek && !sisa.includes(merek);
-  return varian ? [merek, ...sisa].join(' ') : sisa.join(' ');
+  const gantiJenis = sisa.some(jenisProduk);
+  const lama = namaTerakhir.split(' ').filter((k) => (!kataUmum(k) || jenisProduk(k)) && !(gantiJenis && jenisProduk(k)));
+  const baru = sisa.filter((k) => !lama.includes(k));
+  return baru.length ? { nama: [...lama, ...baru].join(' '), umum, cadangan: umum ? null : sisa.join(' ') } : null;
 }
+
+/** Kueri lanjutan pertanyaan produk sebelumnya (lihat uraiLanjutan), atau null. */
+export const kueriLanjutan = (ucapan, namaTerakhir) => uraiLanjutan(ucapan, namaTerakhir)?.nama ?? null;
 
 /**
  * Saran nama yang dipilih penelepon: nomornya, namanya (boleh salah dengar lagi), atau "iya", yang berarti saran pertama
@@ -126,8 +135,9 @@ async function cariMirip(cekBpom, nama) {
 function kandidatBernama(ucapan, kandidat) {
   const kata = kueriProduk(ucapan, true)?.nama?.split(' ');
   if (!kata) return null;
-  // Per kata, bukan potongan teks: "oke" tidak memilih "Rasa Cokelat".
-  const cocok = kandidat.filter((p) => kata.every((k) => memuatKata(p.nama, k)));
+  // Per kata, bukan potongan teks: "oke" tidak memilih "Rasa Cokelat". Satuan dipisah dari angka seperti di ucapan ("250ML"
+  // menjadi "250 ML") agar "250 ml" memilihnya.
+  const cocok = kandidat.filter((p) => kata.every((k) => memuatKata(p.nama.replace(/(\d)([a-z]+)\b/gi, '$1 $2'), k)));
   return cocok.length === 1 ? cocok[0] : null;
 }
 
@@ -145,15 +155,21 @@ function tunggal(produk, dasar) {
  * pesan sistem untuk Hermes. `produk` adalah HasilProduk untuk kartu panel, dan `keadaan` disimpan untuk giliran berikutnya.
  */
 export async function cekRegistrasiBpom(cekBpom, ucapan, { jawabanTerakhir = '', ulangNama = 0, kandidat = null, saran = null, namaTerakhir = null, namaSaja = false, saatMencari = () => {} } = {}) {
-  const lanjutan = kueriLanjutan(ucapan, namaTerakhir);
-  if (lanjutan) return cekRegistrasiBpom(cekBpom, lanjutan, { namaSaja: true, saatMencari });
+  const pilihan = kandidat?.length ? nomorPilihan(ucapan, kandidat.length) : null;
+  const dipilih = pilihan ? kandidat[pilihan - 1] : kandidat?.length ? kandidatBernama(ucapan, kandidat) : null;
+  const lanjutan = uraiLanjutan(ucapan, namaTerakhir);
+  // Kata khas yang cocok dengan satu kandidat memilih kandidat itu ("yang 250 ml"), bukan kueri baru.
+  if (lanjutan && (lanjutan.umum || !dipilih)) {
+    const hasil = await cekRegistrasiBpom(cekBpom, lanjutan.nama, { namaSaja: true, saatMencari });
+    // Gabungan "indomie sedaap" tidak ditemukan berarti "sedaap" merek lain, bukan varian; dicari sendiri.
+    const kosong = hasil?.jalur === 'tidak_ditemukan' || hasil?.jalur === 'saran';
+    return kosong && lanjutan.cadangan ? cekRegistrasiBpom(cekBpom, lanjutan.cadangan, { namaSaja: true, saatMencari }) : hasil;
+  }
 
   // REQ-1.4: penelepon memilih salah satu saran nama mirip; nama itu dicari ulang seperti disebut langsung.
   const saranPilihan = saran?.length ? saranDipilih(ucapan, saran) : null;
   if (saranPilihan) return cekRegistrasiBpom(cekBpom, saranPilihan.kueri, { namaSaja: true, saatMencari });
 
-  const pilihan = kandidat?.length ? nomorPilihan(ucapan, kandidat.length) : null;
-  const dipilih = pilihan ? kandidat[pilihan - 1] : kandidat?.length ? kandidatBernama(ucapan, kandidat) : null;
   if (dipilih) return tunggal(dipilih, { kueri: null, galat: null, total: 1 });
 
   // Setelah agen meminta nama produk (menu 1, nama tidak jelas, atau hasil ganda), nama saja sudah cukup.

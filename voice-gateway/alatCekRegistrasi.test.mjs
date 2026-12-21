@@ -237,18 +237,30 @@ test('req_1_3 pertanyaan lanjutan memakai produk sebelumnya, varian lama diganti
   assert.equal(kueriLanjutan('kalau yang rasa strawberry?', null), null);
 });
 
-test('req_1_3 lanjutan: varian khas setelah "yang", merek baru, jenis baru, dan bukan lanjutan', () => {
-  assert.equal(kueriLanjutan('kalau yang kuah?', 'indomie goreng'), 'indomie kuah');
-  assert.equal(kueriLanjutan('yang 189ml?', 'bear brand'), 'bear 189 ml');
+test('req_1_3 lanjutan: varian setelah "yang", produk baru setelah "kalau" atau "merk", dan bukan lanjutan', () => {
+  assert.equal(kueriLanjutan('yang 189ml?', 'bear brand'), 'bear brand 189 ml');
+  assert.equal(kueriLanjutan('terus yang manis', 'kecap bango'), 'kecap bango manis');
   assert.equal(kueriLanjutan('kalau body lotionnya?', 'scarlett serum'), 'scarlett body lotion');
   assert.equal(kueriLanjutan('bagaimana dengan mie sedaap?', 'indomie goreng'), 'mie sedaap');
   assert.equal(kueriLanjutan('terus yang merk emina?', 'wardah sunscreen'), 'emina');
   assert.equal(kueriLanjutan('makasih, kalau milo?', 'bear brand'), 'milo');
-  // Pilihan kandidat, pertanyaan lain, atau tanpa nama bukan lanjutan.
-  assert.equal(kueriLanjutan('yang ketiga aja', 'wardah'), null);
-  assert.equal(kueriLanjutan('kalau sudah kedaluwarsa masih boleh dipakai?', 'indomie'), null);
-  assert.equal(kueriLanjutan('terus cara ceknya gimana', 'indomie'), null);
-  assert.equal(kueriLanjutan('terus yang merk lain?', 'indomie'), null);
+  // Pilihan kandidat, pertanyaan lain, rujukan, atau "terus X" tanpa "yang" bukan lanjutan.
+  for (const ucapan of [
+    'yang ketiga aja', 'kalau sudah kedaluwarsa masih boleh dipakai?', 'terus cara ceknya gimana', 'terus yang merk lain?',
+    'terus hasilnya gimana', 'kalau udah ga berlaku gimana', 'yang tadi ya kak', 'lalu saya beli di mana', 'terus hasilnya',
+    'kalau udah expired', 'kalau saya mau daftar produk sendiri',
+  ]) {
+    assert.equal(kueriLanjutan(ucapan, 'indomie'), null, ucapan);
+  }
+});
+
+test('req_1_3 lanjutan "kalau yang X" yang tidak ditemukan sebagai varian dicari sebagai merek sendiri', async () => {
+  const data = [{ ...PRODUK[0], nama: 'Mie Sedaap Goreng', nomorIzinEdar: 'MD 9' }];
+  const cekBpom = new CekBpomTiruan(data);
+  const hasil = await cekRegistrasiBpom(cekBpom, 'kalau yang sedaap', { namaTerakhir: 'indomie' });
+  assert.deepEqual(cekBpom.kueri.map((k) => k.nama), ['indomie sedaap', 'sedaap']);
+  assert.equal(hasil.jalur, 'tunggal');
+  assert.equal(hasil.produk.produk.nomorIzinEdar, 'MD 9');
 });
 
 test('req_1_5 kandidat dipilih per kata: "oke makasih" tidak memilih kandidat "Rasa Cokelat"', async () => {
@@ -256,4 +268,13 @@ test('req_1_5 kandidat dipilih per kata: "oke makasih" tidak memilih kandidat "R
   assert.equal(await cekRegistrasiBpom(new CekBpomTiruan(), 'oke makasih kak', { kandidat }), null);
   const pilih = await cekRegistrasiBpom(new CekBpomTiruan(), 'yang coklat', { kandidat });
   assert.equal(pilih.produk.produk.nomorIzinEdar, 'MD 2');
+});
+
+test('req_1_5 kata khas yang cocok dengan satu kandidat memilih kandidat itu, angka cocok sebagai potongan teks', async () => {
+  const kandidat = [{ ...PRODUK[0], nama: 'Ultra Milk Original' }, { ...PRODUK[0], nama: 'Ultra Milk 250ML', nomorIzinEdar: 'MD 3' }];
+  const cekBpom = new CekBpomTiruan();
+  const pilih = await cekRegistrasiBpom(cekBpom, 'yang 250 ml', { kandidat, namaTerakhir: 'ultra milk' });
+  assert.equal(pilih.jalur, 'tunggal');
+  assert.equal(pilih.produk.produk.nomorIzinEdar, 'MD 3');
+  assert.deepEqual(cekBpom.kueri, []);
 });
