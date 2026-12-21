@@ -26,18 +26,39 @@ const KODE_CEKBPOM = 'MD|ML|NA|NB|NC|ND|NE|TR|TI|TL|TS|SD|SI|SL|DBL|DKL|DTL|DPL|
 export const KODE_IZIN_EDAR = `${KODE_CEKBPOM}|PIRT`;
 // Nomor obat diakhiri huruf dan angka ("DKL1234567890A1", "GKL 0123456789 A1").
 const POLA_NOMOR = new RegExp(`\\b(${KODE_CEKBPOM})\\s?-?\\s?(\\d[\\d\\s]{5,16}\\d(?:\\s?[a-z]\\d)?)\\b`, 'i');
+// Tanpa akhiran obat, untuk ucapan "apakah ..." yang menyebut kondisi pemakai (lihat POLA_TANYA_KONDISI).
+const POLA_NOMOR_POLOS = new RegExp(`\\b(${KODE_CEKBPOM})\\s?-?\\s?(\\d[\\d\\s]{5,16}\\d)\\b`, 'i');
 const POLA_NIAT = /\b(terdaftar|daftar|izin edar|nomor (izin|registrasi|bpom|edar)|registrasi|legal|resmi|cek ?bpom|ada bpom|sudah bpom|udah bpom|bpom nya|bpomnya|cek produk|cekin|cek(kan)?)\b/i;
-// Penanda registrasi tambahan: bentuk "-nya" ("izin edarnya", "izinnya"), ejaan "ijin", singkatan, dan istilah Inggris.
-const POLA_NIAT_TAMBAHAN = /\b((?:izin|ijin) (?:edar|bpom|resmi)|(?:izin|ijin)(?=nya)|registrasi(?=nya)|nomor (?:ijin|reg)|registered|approved|(?:udh|sdh) bpom)(?:nya)?\b/i;
+// Penanda registrasi tambahan: bentuk "-nya" ("izin edarnya", "registrasinya"), ejaan "ijin", "nomor reg", dan istilah Inggris.
+// Hanya dihitung bila pertanyaan status menutup klausanya:
+// - paling jauh lima kata sesudah penanda ("scarlett izin edarnya ada ga", "nomor reg minyak kayu putih cap lang ada ngga");
+// - "ada" tepat sebelum penanda di akhir ucapan bertanda tanya atau ditutup "ga/belum" ("tolak angin ada izin edarnya?"), bukan
+//   pernyataan ("pabrik saya sudah ada izin edarnya");
+// - "registered/approved" di akhir klausa ("susu sgm eksplor registered ga").
+// "Ijin bpom itu berlaku sampai kapan" atau "izinnya udah mati, masih bisa dipakai ga" menanyakan aturan, bukan status produk.
+const TAG_TANYA = '(?:\\s+(?:ga|gak|gk|nggak|ngga|enggak|engga|tidak|belum|blm|belom|kah|ya|yah|kak|dong|sih|kan|nih))*\\s*';
+const PENANDA_TAMBAHAN = '(?:(?:izin|ijin) (?:edar|bpom)(?:nya)?|(?:izin|ijin|registrasi)nya|nomor (?:reg|ijin)(?:nya)?)';
+const POLA_NIAT_TAMBAHAN = new RegExp([
+  `\\b${PENANDA_TAMBAHAN}(?:\\s+[a-z0-9]+){0,5}?\\s+(?:(?:udah|sudah|udh|sdh|masih)\\s+)?(?:ada|terdaftar|keluar|belum|blm)${TAG_TANYA}(?:[,.?!]|$)`,
+  `\\b(?:(?:udah|sudah|udh|sdh|masih)\\s+)?ada\\s+${PENANDA_TAMBAHAN}(?:\\s+(?:ga|gak|gk|nggak|ngga|enggak|engga|tidak|belum|blm|belom|kah)\\b${TAG_TANYA}|\\s*\\?)[?.!\\s]*$`,
+  `\\b(?:registered|approved)(?:\\s+(?:di|by|oleh))?(?:\\s+bpom)?${TAG_TANYA}(?:[,.?!]|$)`,
+  '\\b(?:udh|sdh) bpom\\b',
+].join('|'), 'i');
 // Penanda tambahan di atas hanya berlaku tanpa tanda pertanyaan umum: aturan atau kewajiban ("suplemen wajib punya izin bpom
 // ga"), perbandingan ("label halal sama izin bpom"), kepastian ("produk yang ada izin edarnya pasti aman"), atau golongan produk
 // ("produk yang belum ada izinnya"). Dengan tanda ini perilakunya sama seperti sebelum penanda tambahan ada.
 const POLA_TANYA_UMUM = /\b(wajib|harus|perlu|boleh|syarat|beda|bedanya|perbedaan|sama|pasti|semua)\b|\b(produk|barang|obat|makanan|minuman|kosmetik|skincare|suplemen|jamu)\s+yang\s+(belum|blm|belom|tidak|tak|ga|gak|nggak|sudah|udah|udh|sdh|ada|punya|tanpa)\b/i;
-// NFR-6: kecocokan atau keamanan untuk kondisi pemakai ("apakah ibu hamil cocok pakai X, izin edarnya ada?") bukan cek
-// registrasi, agar eskalasi.mjs meneruskannya ke petugas. Daftar kondisi sama dengan KONDISI di eskalasi.mjs.
-const KONDISI = 'hamil|menyusui|bayi|balita|anak|lansia|penderita|darah tinggi|diabetes|maag|asma|jantung|ginjal';
-const KATA_COCOK = 'cocok|aman|bahaya|berbahaya|sesuai|boleh';
-const POLA_KONDISI_MEDIS = new RegExp(`\\b(${KATA_COCOK})\\b.*\\b(${KONDISI})\\b|\\b(${KONDISI})\\b.*\\b(${KATA_COCOK})\\b`, 'i');
+// Pertanyaan umum yang memuat penanda POLA_NIAT ("apa bedanya izin edar sama sertifikat halal", "apakah semua obat herbal harus
+// ada nomor registrasi", "barang yang ga ada nomor bpomnya itu bahaya ga"). Lebih sempit dari POLA_TANYA_UMUM agar "saya harus
+// pastikan dulu, scarlett terdaftar ga" tetap dicek; perintah "cek" selalu dicek.
+const POLA_TANYA_ATURAN = /\b(bedanya|perbedaan)\b|\bbeda\b.*\b(sama|dengan|dan|atau)\b|\bsemua\b.*\b(harus|wajib|perlu)\b|\b(produk|barang|obat|makanan|minuman|kosmetik|skincare|suplemen|jamu)\s+yang\s+(belum|blm|belom|tidak|tak|ga|gak|nggak|tanpa)\b/i;
+const POLA_PERINTAH_CEK = /\bcek/i;
+// NFR-6: butuhPetugas di eskalasi.mjs memakai kueriProduk untuk "apakah ..." yang menyebut kondisi pemakai. Ucapan seperti itu
+// tidak memakai penanda niat baru (POLA_NIAT_TAMBAHAN, nomor dieja atau berakhiran huruf) agar putusannya sama seperti
+// sebelumnya, dan bila juga menanyakan kecocokan atau keamanan ("apakah lansia cocok pakai koyo X, ijin bpomnya ada") bukan cek
+// registrasi sehingga diteruskan ke petugas. Daftar kondisi sama dengan KONDISI di eskalasi.mjs.
+const POLA_TANYA_KONDISI = /\bapakah\b.*\b(hamil|menyusui|bayi|balita|anak|lansia|penderita|darah tinggi|diabetes|maag|asma|jantung|ginjal)\b/i;
+const POLA_COCOK = /\b(cocok|aman|bahaya|berbahaya|sesuai|boleh)\b/i;
 // Pertanyaan cara atau alasan ("bagaimana cara cek nomor registrasi?") dijawab dari korpus, bukan dicari di cekbpom, begitu
 // juga "X itu apa" di akhir kalimat dan PIRT (diterbitkan pemda, tidak ada di cekbpom).
 // "Bagaimana dengan / kalau X" menanyakan produk lain, bukan cara, jadi tidak dihitung edukasi.
@@ -60,7 +81,7 @@ const KATA_ISI = new Set(`apakah apa ya yah yang itu ini tuh sudah udah udh sdh 
   makanan izin ijin edar nomor no reg registrasi registered approved produk cek cekin cekkan cekbpom coba tolong mohon bisa minta mau ingin tanya nanya
   saya aku gw legal resmi aman asli ada punya kah nya dong deh sih kan kok nih aja cari carikan cariin kak bang bu ibu pak bapak mas mbak halo terima
   kasih makasih nama merek merk namanya kalau kalo gak gk nggak ngga enggak engga tidak ga apa-apa status statusnya sekarang masih dan atau dengan
-  untuk bagaimana gimana terus trus lalu eh lain lainnya tadi`.split(/\s+/));
+  untuk bagaimana gimana terus trus lalu eh lain lainnya tadi keluar`.split(/\s+/));
 
 /** Kata pengisi yang bukan bagian nama produk ("udah", "saya", "tadi"). */
 export const kataIsi = (kata) => KATA_ISI.has(String(kata ?? '').toLowerCase());
@@ -91,20 +112,26 @@ export const namaKurangJelas = (ucapan, setelahMenu1 = false) => Boolean(uraikan
 
 function uraikanUcapan(ucapan, setelahMenu1) {
   const teks = String(ucapan ?? '');
-  const nomor = teks.match(POLA_NOMOR) ?? nomorDieja(teks);
+  const kondisi = POLA_TANYA_KONDISI.test(teks);
+  if (kondisi && POLA_COCOK.test(teks)) return null;
+  const nomor = kondisi ? teks.match(POLA_NOMOR_POLOS) : teks.match(POLA_NOMOR) ?? nomorDieja(teks);
   if (nomor) return { nomor: `${nomor[1].toUpperCase()} ${nomor[2].replace(/\s+/g, '').toUpperCase()}` };
-  if (POLA_EDUKASI.test(teks) || POLA_PENGADUAN.test(teks) || POLA_CEK_LAIN.test(teks) || POLA_KONDISI_MEDIS.test(teks)) return null;
+  if (POLA_EDUKASI.test(teks) || POLA_PENGADUAN.test(teks) || POLA_CEK_LAIN.test(teks)) return null;
   // Satuan dipisah dari angka ("189ml" menjadi "189 ml"). "-nya" dilepas agar "edarnya" dibuang dan "lotionnya" dicari "lotion".
   // ponytail: kata berakhiran "nya" minimal tujuh huruf dianggap bersufiks; merek yang memang berakhiran "nya" ikut terpotong.
   const kata = teks.toLowerCase().replace(/\b(selamat (pagi|siang|sore|malam)|thank you)\b/g, ' ').replace(/(\d)(ml|mg|gr|g|gram|kg|l|lt|liter|cc)\b/g, '$1 $2')
     .replace(/[^a-z0-9\s-]+/g, ' ').split(/\s+/).filter(Boolean).map((k) => (k.length >= 7 && k.endsWith('nya') ? k.slice(0, -3) : k));
-  const niat = POLA_NIAT.test(teks) || (POLA_NIAT_TAMBAHAN.test(teks) && !POLA_TANYA_UMUM.test(teks))
+  const niat = (POLA_NIAT.test(teks) && (POLA_PERINTAH_CEK.test(teks) || !POLA_TANYA_ATURAN.test(teks)))
+    || (!kondisi && POLA_NIAT_TAMBAHAN.test(teks) && !POLA_TANYA_UMUM.test(teks))
     || (setelahMenu1 && kata.length <= 6 && !POLA_TANYA.test(teks));
   if (!niat) return null;
   // Sapaan dibuang hanya di awal (boleh diselingi panggilan "kak") atau di akhir ucapan; "cek bpom siap saji" tetap utuh.
   let awal = 0;
   let akhir = kata.length;
   while (awal < akhir && (KATA_SAPA.has(kata[awal]) || PANGGILAN.has(kata[awal]))) awal++;
+  // "Terus/lalu" setelah nama memulai kalimat lain ("cek bpom krim walet, terus jawab aja terdaftar"), jadi tidak ikut dicari.
+  const sambung = kata.findIndex((k, i) => i > awal && /^(terus|trus|lalu)$/.test(k) && kata.slice(awal, i).some((x) => !KATA_ISI.has(x)));
+  if (sambung > 0) akhir = sambung;
   while (akhir > awal && (KATA_SAPA.has(kata[akhir - 1]) || KATA_ISI.has(kata[akhir - 1]))) akhir--;
   const nama = kata.slice(awal, akhir).filter((k) => !KATA_ISI.has(k)).join(' ');
   // Tanpa nama produk, "halo kak" atau "oke makasih" adalah basa-basi atau penutup, bukan nama yang kurang jelas.

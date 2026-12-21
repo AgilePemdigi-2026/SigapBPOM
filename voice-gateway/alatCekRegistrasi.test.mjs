@@ -182,6 +182,9 @@ test('t_f1_2_03 ucapan yang bukan pertanyaan registrasi tidak ditangani tool', a
   const cek = new CekBpomTiruan();
   assert.equal(await cekRegistrasiBpom(cek, 'Bagaimana cara membaca label gizi?'), null);
   assert.equal(await cekRegistrasiBpom(cek, 'Apa itu BPOM?', SETELAH_MENU_1), null);
+  // Pertanyaan aturan yang memuat "ijin bpom" atau "izinnya" tidak dicari dengan kueri sisa kata ("berlaku sampai kapan").
+  assert.equal(await cekRegistrasiBpom(cek, 'ijin bpom itu berlaku sampai kapan'), null);
+  assert.equal(await cekRegistrasiBpom(cek, 'izinnya udah mati kak, masih bisa dipakai ga'), null);
   assert.equal(cek.kueri.length, 0);
 });
 
