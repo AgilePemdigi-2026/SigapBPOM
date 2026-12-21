@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { KatalogMateriSupabase, Korpus, akar, kunciMateri, labelPeraturan, pesanKutipan, potong, tanggalIndonesia, token, tokenPertanyaan } from './pengetahuan.mjs';
+import {
+  KatalogMateriSupabase, Korpus, SKOR_MINIMAL, akar, jendela, kunciMateri, labelPeraturan, pesanKutipan, potong, tanggalIndonesia, token, tokenPertanyaan,
+} from './pengetahuan.mjs';
 import { RiwayatPanggilan } from './percakapan.mjs';
 
 const dok = (judul, nomor, tahun, badan) => `---
@@ -77,7 +79,8 @@ test('graf: tetangga di urutan terakhir, tidak menggeser kutipan utama kedua', (
     + 'Pasal 9 Izin edar suplemen berlaku lima tahun dan dapat diperpanjang.'));
   k.tambah('obat.md', dok('Registrasi Obat', '24', '2017', 'Pasal 2 Obat wajib memiliki izin edar sebelum diedarkan.'));
   k.selesai();
-  const hasil = k.cari('izin edar suplemen kesehatan obat', 3, 0.1);
+  // "obat" bukan stopword lagi, jadi pertanyaan uji tanpa "obat" agar dokumen suplemen tetap teratas.
+  const hasil = k.cari('izin edar suplemen kesehatan', 3, 0.1);
   assert.deepEqual(hasil.map((h) => [h.judul, Boolean(h.perluasan)]),
     [['Pengawasan Suplemen Kesehatan', false], ['Registrasi Obat', false], ['Pengawasan Suplemen Kesehatan', true]]);
 });
@@ -217,4 +220,48 @@ test('req_1_6 pertanyaan "bagaimana ..." ikut mencari "cara", dan kata pengisi l
   assert.ok(tokenPertanyaan('Eh, bagaimana saya mendaftarkan produk saya ke BPOM?').includes('cara'));
   assert.ok(!tokenPertanyaan('Eh, bagaimana saya mendaftarkan produk').includes('eh'));
   assert.ok(!tokenPertanyaan('apa itu BPOM').includes('cara'));
+});
+
+test('req_1_6 akar menyamakan partikel -nya dan awalan per-, akhiran lisan -in hanya di pertanyaan', () => {
+  assert.equal(akar('merkurinya'), akar('merkuri'));
+  assert.equal(akar('peredaran'), akar('beredar'));
+  assert.equal(akar('perizinan'), 'izin');
+  assert.ok(tokenPertanyaan('gimana cara daftarin produk').includes('daftar'));
+  assert.deepEqual(token('formalin vitamin'), ['formalin', 'vitamin'], 'korpus tidak dipangkas -in');
+});
+
+test('req_1_6 "obat" dan "makanan" tetap token, kata pengisi lisan dibuang', () => {
+  assert.deepEqual(token('apa itu obat tradisional'), ['obat', 'tradisional']);
+  assert.deepEqual(token('ga aja udah sih kok'), []);
+});
+
+test('req_1_8 kutipan hanya untuk potongan yang cocok dengan kata domain atau judulnya sendiri', () => {
+  const k = new Korpus();
+  k.tambah('musnah.md', dok('Pemusnahan Produk Ilegal', '1', '2020',
+    'Pasal 1 Rendang padang, rendang ikan, dan rendang daging tanpa izin edar dimusnahkan. Pasal 2 Thank you for your attention.'));
+  k.tambah('teh.md', dok('Klarifikasi Kantong Teh Celup', '2', '2020', 'Pasal 1 Kantong teh celup yang beredar aman digunakan.'));
+  k.selesai();
+  assert.deepEqual(k.cari('resep rendang padang gimana', 3, 0), [], 'kata langka tanpa kata domain tidak dikutip');
+  assert.deepEqual(k.cari('thank you kak', 3, 0), []);
+  assert.equal(k.cari('rendang tanpa izin edar', 3, 0)[0]?.judul, 'Pemusnahan Produk Ilegal');
+  assert.equal(k.cari('teh celup aman ga', 3, 0)[0]?.judul, 'Klarifikasi Kantong Teh Celup', 'kata judul dokumen ikut menjadi penanda topik');
+});
+
+test('req_1_6 pertanyaan pendek yang tertutup baik dikutip walau skornya di bawah SKOR_MINIMAL', () => {
+  const k = new Korpus();
+  k.tambah('ot.md', dok('Memilih Obat Tradisional yang Baik', '3', '2023', 'Pasal 1 Obat tradisional adalah bahan atau ramuan yang digunakan turun-temurun.'));
+  for (let i = 0; i < 40; i++) k.tambah(`o${i}.md`, dok(`Pengawasan Obat ${i}`, String(10 + i), '2020', `Pasal 1 Obat jenis ${i} wajib memiliki izin edar.`));
+  k.selesai();
+  const [hasil] = k.cari('apa itu obat tradisional');
+  assert.equal(hasil?.judul, 'Memilih Obat Tradisional yang Baik');
+  assert.ok(hasil.skor < SKOR_MINIMAL);
+  assert.deepEqual(k.cari('obat'), [], 'kata umum saja tidak cukup');
+});
+
+test('req_1_6 kutipan diambil dari bagian potongan yang memuat kata yang ditanyakan', () => {
+  const teks = `${'Kalimat pembuka tentang pengawasan kosmetik. '.repeat(20)}Hidrokinon dilarang dalam kosmetik karena berbahaya.`;
+  const kutipan = jendela(teks, new Map([['hidrokinon', 6], ['kosmetik', 2]]));
+  assert.match(kutipan, /Hidrokinon dilarang/);
+  assert.ok(kutipan.length <= 600);
+  assert.equal(jendela('pendek', new Map()), 'pendek');
 });
