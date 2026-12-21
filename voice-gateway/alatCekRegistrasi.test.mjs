@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  BATAS_ULANG_NAMA, DEFINISI_TOOL, NAMA_TOOL, PESAN_BATAS_ULANG_NAMA, PESAN_NAMA_TIDAK_JELAS, PESAN_TIDAK_DITEMUKAN, cekRegistrasiBpom,
+  BATAS_ULANG_NAMA, DEFINISI_TOOL, NAMA_TOOL, PESAN_BATAS_ULANG_NAMA, PESAN_NAMA_TIDAK_JELAS, PESAN_TIDAK_DITEMUKAN, cekDenganTulisUlang, cekRegistrasiBpom,
   kueriLanjutan, nomorPilihan, pesanHasilGanda, pesanProdukDitemukan, pesanSaranNama, saranDipilih,
 } from './alatCekRegistrasi.mjs';
 import { saranNama } from './namaMirip.mjs';
@@ -280,4 +280,22 @@ test('req_1_5 kata khas yang cocok dengan satu kandidat memilih kandidat itu, an
   assert.equal(pilih.jalur, 'tunggal');
   assert.equal(pilih.produk.produk.nomorIzinEdar, 'MD 3');
   assert.deepEqual(cekBpom.kueri, []);
+});
+
+test('req_1_3 tulis ulang model: cadangan saat tidak ditemukan atau ada rujukan, tidak dipakai bila hasil awal sudah ada', async () => {
+  const data = [{ ...PRODUK[0], nama: 'Susu UHT Rasa Strawberry', nomorIzinEdar: 'MD 9' }];
+  const diminta = [];
+  const tulis = async (u) => { diminta.push(u); return 'susu uht rasa strawberry'; };
+  const rujuk = await cekDenganTulisUlang(new CekBpomTiruan(data), 'yang kemarin dibeli adikku terdaftar juga ga', { namaTerakhir: 'susu uht' }, tulis);
+  assert.equal(rujuk.ditulisUlang, 'susu uht rasa strawberry');
+  assert.equal(rujuk.produk.produk.nomorIzinEdar, 'MD 9');
+  const salahDengar = await cekDenganTulisUlang(new CekBpomTiruan(data), 'cek bpom susu yuhate stroberi', {}, tulis);
+  assert.equal(salahDengar.jalur, 'tunggal');
+  diminta.length = 0;
+  assert.equal((await cekDenganTulisUlang(new CekBpomTiruan(data), 'cek bpom susu uht rasa strawberry', {}, tulis)).ditulisUlang, undefined);
+  assert.equal(await cekDenganTulisUlang(new CekBpomTiruan(data), 'apa itu izin edar', {}, tulis), null);
+  assert.deepEqual(diminta, []);
+  // Nama yang tidak ditemukan setelah ditulis ulang tidak mengganti hasil awal.
+  const tetap = await cekDenganTulisUlang(new CekBpomTiruan([]), 'cek bpom xyzabc', {}, tulis);
+  assert.equal(tetap.jalur, 'tidak_ditemukan');
 });

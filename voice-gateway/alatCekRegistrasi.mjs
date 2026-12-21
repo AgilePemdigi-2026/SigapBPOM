@@ -206,3 +206,24 @@ export async function cekRegistrasiBpom(cekBpom, ucapan, { jawabanTerakhir = '',
   const kandidatBaru = produk.slice(0, KANDIDAT_MAKS);
   return { ...dasar, jalur: 'ganda', jawaban: pesanHasilGanda(cek.data.total, kandidatBaru), konteks: null, keadaan: { ...dasar.keadaan, kandidat: kandidatBaru } };
 }
+
+// Ucapan yang merujuk produk sebelumnya tanpa menyebut namanya ("yang kemarin dibeli adikku terdaftar juga?").
+const POLA_RUJUKAN = /\b(tadi|kemarin|sebelumnya|barusan|yang (?:lain|sama|itu|ini)|merk lain|merek lain|juga)\b/i;
+const JALUR_GAGAL = new Set(['tidak_ditemukan', 'saran', 'tidak_jelas']);
+const RUJUKAN_KATA_MAKS = 15;
+
+/**
+ * cekRegistrasiBpom, lalu penulisan ulang kueri oleh model (tulisUlang.mjs) bila penguraian kata kunci tidak berhasil: nama
+ * tidak ditemukan atau kurang jelas, atau ucapan yang bukan cek merujuk produk sebelumnya. Hasil tulis ulang hanya dipakai bila
+ * produknya ditemukan; selain itu hasil awal tetap. `tulisUlang(ucapan) -> Promise<nama|null>`, boleh null.
+ * ponytail: satu kali tulis ulang per giliran dan hanya sebagai cadangan; jalankan untuk semua giliran bila latensinya terbukti kecil.
+ */
+export async function cekDenganTulisUlang(cekBpom, ucapan, opsi = {}, tulisUlang = null) {
+  const hasil = await cekRegistrasiBpom(cekBpom, ucapan, opsi);
+  const rujukan = !hasil && opsi.namaTerakhir && POLA_RUJUKAN.test(ucapan) && ucapan.split(/\s+/).length <= RUJUKAN_KATA_MAKS;
+  if (!tulisUlang || !(rujukan || JALUR_GAGAL.has(hasil?.jalur))) return hasil;
+  const nama = await tulisUlang(ucapan);
+  if (!nama || nama === hasil?.kueri?.nama) return hasil;
+  const baru = await cekRegistrasiBpom(cekBpom, nama, { namaSaja: true, saatMencari: opsi.saatMencari });
+  return baru && !JALUR_GAGAL.has(baru.jalur) ? { ...baru, ditulisUlang: nama } : hasil;
+}
