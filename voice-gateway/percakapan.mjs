@@ -282,7 +282,8 @@ export function inginMenutup(ucapan, jawabanTerakhir) {
 
 // Tawaran pengaduan dari agen: pesan tidak ditemukan, atau Hermes yang menyarankan "tekan 2" / "menekan dua".
 const POLA_TAWARAN_PENGADUAN = /\b(?:tekan|menekan)\s+(?:(?:angka|tombol|nomor)\s+)?(?:2|dua)\b/;
-const POLA_PILIH_DUA = /^(?:(?:tekan|pilih|nomor|angka)\s+)?(?:2|dua)$/;
+// "dua", "tekan 2", atau pilihan yang diucapkan lebih panjang ("oke pilih yang dua aja"); hanya kata pengisi di sekitar angkanya.
+const POLA_PILIH_DUA = /^(?:(?:oke|ok|ya|iya|baik|saya|aku|mau|pilih|yang|tekan|nomor|angka)\s+){0,4}(?:2|dua)(?:\s+(?:aja|saja|deh|ya|dong|kak|kakak))*$/;
 const ADU = '(?:pengaduan|aduan|(?:meng|ng)?adu(?:kan|in)?|(?:me|nge)?lapor(?:kan|in)?|komplain|komplen)';
 const POLA_MENGADU = new RegExp(`\\b${ADU}\\b`);
 const TOLAK = '(?:tidak|nggak|enggak|engga|ngga|gak|ga|jangan|ndak|bukan|belum|batal)';
@@ -295,10 +296,17 @@ const POLA_NIAT_MENGADU = new RegExp(`\\b(?:mau|ingin|pengen|pingin|kepengen|hen
 const POLA_BUKAN_NIAT = /\b(?:apa|apakah|siapa|mana|kemana|dimana|gimana|bagaimana|gmn|cara|caranya|prosedur|syarat|alur|atau|perlu|wajib|harus|bisa|bisakah|boleh|bolehkah|sebaiknya|tapi|nanti|kalau|kalo|tanya|nanya|registrasi|daftar|pendaftaran|notifikasi)\b/;
 // Negasi tepat setelah kata mengadu ("mau lapor nggak ya").
 const POLA_ADU_DITOLAK = new RegExp(`\\b${ADU}\\s+(?:\\S+\\s+)?${TOLAK}\\b`);
+// Niat saja belum cukup: ucapan juga harus menyebut pelanggaran pada produk ("palsu", "kedaluwarsa", "ga ada izinnya").
+// "pabrik kami mau melaporkan perubahan komposisi produk" atau "saya mau lapor spt tahunan" tidak menyebutnya, jadi dijawab AI.
+// Pelanggaran yang dinegasikan ("bukan palsu") tidak dihitung.
+const POLA_PELANGGARAN = /(?<!\b(?:bukan|tidak|nggak|enggak|gak|ga) )\b(?:palsu|dipalsukan|ilegal|oplosan|kedaluwarsa|kadaluarsa|kadaluwarsa|kedaluarsa|expired|basi|berjamur|tanpa resep|bahan kimia(?: obat)?|bahan berbahaya|(?:tanpa|tidak ada|ga ada|gak ada|nggak ada|enggak ada|belum ada|tak ada) (?:izin|ijin|nomor izin|bpom|label)\w*|(?:tidak|belum|ga|gak|nggak) terdaftar)\b/;
+// Pelapor pelaku usaha sendiri atau urusan instansi lain bukan pengaduan konsumen ke BPOM.
+const POLA_BUKAN_PENGADUAN = /\b(?:kami|pabrik|perusahaan|produksi|perubahan|penggunaan|bulanan|tahunan|polisi|polres|polsek|kepolisian|pajak|spt|dinas)\b/;
 /**
  * UC-01 Alternative Path 3 (REQ-2.1): setelah agen menawarkan tekan 2, ucapan atau ketikan "dua", "tekan 2", atau niat mengadu
- * memilih layanan pengaduan seperti tombol 2. Tanpa tawaran, hanya niat mengadu yang tegas yang memilihnya, dan tidak pernah
- * mendahului eskalasi ke petugas (NFR-6). Mengembalikan LAYANAN_PENGADUAN, atau null bila ucapan diteruskan ke alur biasa.
+ * memilih layanan pengaduan seperti tombol 2. Tanpa tawaran, hanya niat mengadu yang tegas atas pelanggaran produk yang
+ * memilihnya, dan tidak pernah mendahului eskalasi ke petugas (NFR-6); sisanya dijawab AI yang menyarankan tekan 2.
+ * Mengembalikan LAYANAN_PENGADUAN, atau null bila ucapan diteruskan ke alur biasa.
  */
 export function menuDariUcapan(ucapan, jawabanTerakhir) {
   const s = sederhanakan(ucapan);
@@ -307,7 +315,8 @@ export function menuDariUcapan(ucapan, jawabanTerakhir) {
     return POLA_PILIH_DUA.test(s) || (POLA_MENGADU.test(s) && !POLA_TOLAK.test(s)) ? LAYANAN_PENGADUAN : null;
   }
   const niat = POLA_NIAT_MENGADU.exec(s);
-  if (!niat || POLA_TOLAK.test(s.slice(0, niat.index)) || POLA_ADU_DITOLAK.test(s) || POLA_BUKAN_NIAT.test(s)) return null;
+  if (!niat || !POLA_PELANGGARAN.test(s) || POLA_BUKAN_PENGADUAN.test(s)) return null;
+  if (POLA_TOLAK.test(s.slice(0, niat.index)) || POLA_ADU_DITOLAK.test(s) || POLA_BUKAN_NIAT.test(s)) return null;
   return String(ucapan).includes('?') || butuhPetugas(ucapan) ? null : LAYANAN_PENGADUAN;
 }
 

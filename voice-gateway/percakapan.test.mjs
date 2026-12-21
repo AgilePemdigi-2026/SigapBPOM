@@ -62,15 +62,17 @@ test('req_2_1 UC-01 Alternative Path 3: "dua", "tekan 2", atau ingin mengadu set
   }
   assert.equal(menuDariUcapan('dua', PESAN_LAYANAN_1), null, 'tanpa tawaran tekan 2');
   // Setelah tawaran, negasi di mana pun membatalkan pilihan seperti sebelumnya.
-  for (const u of ['tidak, saya cuma mau cek, bukan lapor', 'gak usah dulu lapor', 'nggak, jangan dulu lapor', 'nggak, mau lapor']) {
+  for (const u of ['tidak, saya cuma mau cek, bukan lapor', 'gak usah dulu lapor', 'nggak, jangan dulu lapor', 'nggak, mau lapor', 'jangan yang dua', 'dua botol saya beli kemarin',
+    'coba cek dua produk lain', 'nggak, yang dua tahun lalu sudah dicek']) {
     assert.equal(menuDariUcapan(u, PESAN_TIDAK_DITEMUKAN), null, u);
   }
+  for (const u of ['oke pilih yang dua aja', 'ya dua', 'tekan 2 deh']) assert.equal(menuDariUcapan(u, PESAN_TIDAK_DITEMUKAN), 2, u);
 });
 
 test('req_2_1 niat mengadu yang tegas memilih layanan pengaduan tanpa menunggu tawaran tekan 2', () => {
   for (const u of ['saya mau lapor produk kosmetik palsu', 'mau ngadu kak, beli jamu online ternyata ga ada izinnya',
-    'saya pengen bikin pengaduan soal makanan basi', 'ada toko jual obat keras tanpa resep, mau laporin', 'saya ingin melaporkan apotek ini',
-    'saya ingin mengadukan toko yang jual obat kedaluwarsa']) {
+    'saya pengen bikin pengaduan soal makanan basi', 'ada toko jual obat keras tanpa resep, mau laporin',
+    'saya ingin mengadukan toko yang jual obat kedaluwarsa', 'saya mau lapor suplemen yang belum terdaftar dijual bebas']) {
     assert.equal(menuDariUcapan(u, ''), 2, u);
   }
   for (const u of ['cara lapor efek samping obat ke bpom gimana', 'kalau mau lapor caranya gimana', 'saya mau tanya soal pengaduan kemarin',
@@ -80,9 +82,18 @@ test('req_2_1 niat mengadu yang tegas memilih layanan pengaduan tanpa menunggu t
     'mau laporin ke siapa ya kalau ada produk palsu', 'saya ingin lapor hasil uji lab produk saya untuk registrasi',
     'saya mau lapor tapi nanti aja deh', 'mau lapor ke polisi atau bpom ya',
     // Kejadian yang butuh petugas tidak didahului pilihan pengaduan (NFR-6).
-    'anak saya keracunan jajanan sekolah, mau lapor']) {
+    'anak saya keracunan jajanan sekolah, mau lapor',
+    // Tanpa pelanggaran produk, atau pelapornya pelaku usaha atau instansi lain, AI yang menjawab dan menyarankan tekan 2.
+    'saya ingin melaporkan apotek ini', 'pabrik kami mau melaporkan perubahan komposisi produk',
+    'tetangga mau laporin usaha kue saya ke bpom, padahal sudah pirt', 'saya mau lapor spt tahunan', 'saya mau lapor ke polisi saja',
+    'saya apoteker mau lapor penggunaan narkotika bulan ini', 'saya mau lapor ke polisi soal obat palsu',
+    'perusahaan kami ingin melaporkan produk palsu yang meniru merek kami', 'saya mau lapor bahwa produk saya bukan palsu']) {
     assert.equal(menuDariUcapan(u, ''), null, u);
   }
+  // Saat eskalasi menunggu nomor telepon, penelepon boleh beralih ke pengaduan bila menyebut pelanggarannya; "mau lapor aja"
+  // tanpa isi diteruskan ke alur biasa seperti sebelumnya.
+  assert.equal(menuDariUcapan('saya mau lapor aja, krimnya palsu', PESAN_BUTUH_PETUGAS), 2);
+  assert.equal(menuDariUcapan('saya mau lapor aja deh', PESAN_BUTUH_PETUGAS), null);
 });
 
 test('req_1_4 req_1_5 memilih menu mengosongkan hitungan ulang nama dan kandidat cek registrasi', () => {

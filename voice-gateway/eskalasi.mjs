@@ -26,10 +26,10 @@ const POLA_MEDIS = [
 // "Apakah ..." tentang kondisi tertentu juga medis, kecuali pertanyaan registrasi produk yang namanya memuat anak atau bayi.
 const POLA_TANYA_KONDISI = new RegExp(`\\bapakah\\b.*\\b(${KONDISI})\\b`);
 
-// Penelepon meminta dilayani manusia ("mau ngomong sama petugas aja", "sambungkan ke cs manusia"). Kata kerja harus langsung
-// diikuti petugas, paling jauh dua kata sambung, agar "minta cek milo, kata petugas toko" tidak ikut tertangkap. Cerita
-// ("tadi sudah bicara dengan petugas apotek") bukan permintaan.
-const POLA_MINTA_PETUGAS = /(?<!\b(?:sudah|udah|tadi|pernah|habis|abis) )\b(sambung|sambungkan|disambungkan|hubungkan|dihubungkan|alihkan|dialihkan|ngomong|bicara|berbicara|ngobrol)\s+(?:(?:dengan|sama|ama|ke|kepada|langsung|aja|saja|dong)\s+){0,2}(petugas|operator|cs manusia|agen manusia|manusia|orang asli)\b/;
+// Penelepon meminta dilayani manusia ("mau ngomong sama petugas aja", "sambungkan saya ke petugasnya"). Kata kerja harus
+// langsung diikuti petugas, paling jauh tiga kata sambung atau kata ganti, agar "minta cek milo, kata petugas toko" tidak ikut
+// tertangkap. Cerita ("tadi saya bicara dengan petugas apotek") bukan permintaan.
+const POLA_MINTA_PETUGAS = /(?<!\b(?:sudah|udah|tadi|pernah|habis|abis|kemarin)\s(?:\S+\s)?)\b(sambung|sambungkan|disambungkan|hubungkan|dihubungkan|alihkan|dialihkan|ngomong|bicara|berbicara|ngobrol)\s+(?:(?:dengan|sama|ama|ke|kepada|langsung|aja|saja|dong|saya|aku|kami)\s+){0,3}(petugas(?:nya)?|operator(?:nya)?|cs manusia|agen manusia|manusia|orang asli)\b/;
 
 /** Ucapan berisi pertanyaan medis atau keamanan konsumsi, atau permintaan dilayani manusia, yang diteruskan ke petugas. */
 export const butuhPetugas = (ucapan) => {
