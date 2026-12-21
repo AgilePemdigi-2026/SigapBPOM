@@ -37,8 +37,8 @@ const STOPWORD = new Set(`yang dan di ke dari untuk dengan pada dalam atau ini i
   ayat huruf angka pasal nomor tahun peraturan badan pengawas bpom republik indonesia`.split(/\s+/));
 // "obat" dan "makanan" sengaja bukan stopword: keduanya inti pertanyaan edukasi ("apa itu obat tradisional").
 
-// "per" sebelum "pe" agar "peredaran" dan "perizinan" menjadi "edar" dan "izin", sama dengan "beredar" dan "izin".
-const AWALAN = /^(meng|meny|mem|men|me|peng|peny|pem|pen|per|pe|ber|ter|di|ke|se)/;
+// Tanpa awalan "per-": memangkasnya menggeser peringkat ("perizinan apotek online" kehilangan dokumen Apotek).
+const AWALAN = /^(meng|meny|mem|men|me|peng|peny|pem|pen|pe|ber|ter|di|ke|se)/;
 // Partikel "-nya" dibuang dulu agar "merkurinya" sama dengan "merkuri".
 const AKHIRAN = /(kan|an|i)$/;
 
@@ -57,33 +57,46 @@ export function akar(kata) {
 const PADANAN = new Map(Object.entries({
   mendaftarkan: 'registrasi', registrasi: 'daftar', ijin: 'izin', kadaluarsa: 'kedaluwarsa', kadaluwarsa: 'kedaluwarsa',
   expired: 'kedaluwarsa', hidrokuinon: 'hidrokinon hydroquinone', hydroquinone: 'hidrokinon', merkuri: 'raksa',
-  mercury: 'merkuri raksa', skincare: 'kosmetik kosmetika', kosmetik: 'kosmetika', kosmetika: 'kosmetik', online: 'daring',
+  mercury: 'merkuri raksa', skincare: 'kosmetik kosmetika', kosmetik: 'kosmetika', kosmetika: 'kosmetik',
   pengawet: 'btp', bko: 'kimia', jamu: 'tradisional', mie: 'mi',
 }).map(([k, v]) => [akar(k), v.split(' ').map(akar)]));
 
 // Kata yang menandai pertanyaan memang tentang obat dan makanan. Potongan hanya dikutip bila cocok dengan salah satu kata ini
 // atau dengan kata di judul dokumennya sendiri, sehingga kata langka yang kebetulan ada di korpus ("rendang", "saham",
 // "thank") tidak lagi menghasilkan kutipan yang tidak nyambung. ponytail: daftar tangan; istilah langka di luar daftar
-// tetap terjangkau lewat judul dokumen, perluas daftar bila log menunjukkan pertanyaan sah tanpa kutipan.
+// tetap terjangkau lewat judul dokumen, perluas daftar bila log menunjukkan pertanyaan sah tanpa kutipan. Tiga baris
+// terakhir berisi jenis obat, kosmetik, dan pangan yang lazim ditanyakan ("nikotin", "deodoran", "susu kedelai").
 const KATA_DOMAIN = new Set(`obat makanan pangan minuman kosmetik kosmetika skincare jamu herbal tradisional suplemen
   vitamin rokok tembakau narkotika psikotropika prekursor vaksin sirup tablet kapsul salep krim sabun sampo parfum
   lipstik bedak serum lotion pemutih pewarna pengawet pemanis btp bko kimia merkuri raksa boraks formalin rhodamin
   hidrokinon timbal kedaluwarsa label kemasan halal izin edar registrasi daftar notifikasi md ml pirt kode nie cpob
   cpotb cpkb ilegal palsu apotek farmasi efek dosis gizi klaim iklan penandaan etiket penarikan sertifikat impor alkohol
   keracunan cemaran klik fitofarmaka oht kuasi probiotik amdk galon mpasi siklamat sakarin aspartam msg nitrit benzoat
-  melamin etilen glikol bpa paraben steroid`.split(/\s+/).map(akar));
+  melamin etilen glikol bpa paraben steroid
+  antibiotik antiseptik disinfektan sanitizer analgesik parasetamol paracetamol ibuprofen insulin hormon nikotin kafein
+  deodoran antiperspiran henna gigi sunscreen tabir maskara kutek
+  susu keju yogurt gelatin garam yodium gula madu kopi teh cokelat permen kerupuk bakso sosis nugget daging saus kecap
+  sambal roti mi jajanan stunting`.split(/\s+/).map(akar));
+// Pertanyaan yang menyebut BPOM ("gimana caranya cek bpom") jelas di dalam topik walau "bpom" stopword, jadi semua
+// potongannya boleh dikutip seperti sebelum ada syarat kata domain. Ambang pendek tetap butuh kata domain.
+const POLA_BPOM = /\bb(?:adan\s+)?pom\b/i;
 
 // Pertanyaan "bagaimana/gimana/kemana ..." menanyakan cara, dan FAQ BPOM berjudul "Bagaimana cara ...". Kata tanya itu
 // stopword, jadi "cara" ditambahkan agar FAQ tata cara ikut terangkat meski penelepon tidak mengucapkan "cara".
 const POLA_TANYA_CARA = /\b(bagaimana|gimana|gmn|kemana|ke mana|dimana|di mana|caranya)\b/i;
 
 // Akhiran lisan "-in" ("daftarin", "laporin") hanya dibuang di pertanyaan, sebagai token tambahan: di korpus "-in" adalah
-// bagian kata ("formalin", "vitamin"), jadi indeks tidak diubah.
-const LISAN_IN = /([a-z]{4,})in\b/gi;
+// bagian kata ("formalin", "vitamin"), jadi indeks tidak diubah dan kata yang dikenal korpus tidak dipangkas
+// (tanpa ini "formalin" ikut mencari "formal").
+const LISAN_IN = /\b([a-z]{4,})in\b/gi;
 
-/** Token pertanyaan ditambah padanannya (lihat PADANAN), bentuk tanpa "-in" lisan, dan "cara" untuk pertanyaan tata cara. */
-export const tokenPertanyaan = (teks) => [...new Set([
-  ...[...token(teks), ...token(String(teks).replace(LISAN_IN, '$1'))].flatMap((t) => [t, ...(PADANAN.get(t) ?? [])]),
+/**
+ * Token pertanyaan ditambah padanannya (lihat PADANAN), bentuk tanpa "-in" lisan, dan "cara" untuk pertanyaan tata cara.
+ * `dikenal(token)` benar bila kata ada di korpus; kata seperti itu tidak dipangkas "-in"-nya.
+ */
+export const tokenPertanyaan = (teks, dikenal = () => false) => [...new Set([
+  ...[...token(teks), ...token(String(teks).replace(LISAN_IN, (kata, dasar) => (dikenal(akar(kata.toLowerCase())) ? kata : dasar)))]
+    .flatMap((t) => [t, ...(PADANAN.get(t) ?? [])]),
   ...(POLA_TANYA_CARA.test(String(teks)) ? ['cara'] : []),
 ])];
 
@@ -125,14 +138,15 @@ export function potong(teks) {
  */
 export function jendela(teks, bobot) {
   if (teks.length <= PANJANG_KUTIPAN) return teks;
-  let terbaik = 0, cocokTerbaik = -1;
+  let terbaik = 0, cocokTerbaik = 0;
   // Awal kalimat yang terlalu dekat ujung digeser mundur ke batas kata agar kutipan tetap sepanjang PANJANG_KUTIPAN.
   const ujung = teks.indexOf(' ', teks.length - PANJANG_KUTIPAN) + 1;
   for (const a of new Set([0, ...[...teks.matchAll(/[.;:?!]\s+/g)].map((m) => Math.min(m.index + m[0].length, ujung))])) {
     let cocok = 0;
     for (const t of new Set(token(teks.slice(a, a + PANJANG_KUTIPAN)))) cocok += bobot.get(t) ?? 0;
-    // Seri: ambil awal paling akhir, agar kalimat yang ditanyakan tidak terpotong di ujung kutipan.
-    if (cocok >= cocokTerbaik) { terbaik = a; cocokTerbaik = cocok; }
+    // Seri: ambil awal paling akhir, agar kalimat yang ditanyakan tidak terpotong di ujung kutipan. Bila tidak ada jendela
+    // yang memuat kata pertanyaan (cocok hanya lewat judul), kutipan tetap dari awal potongan.
+    if (cocok > 0 && cocok >= cocokTerbaik) { terbaik = a; cocokTerbaik = cocok; }
   }
   return teks.slice(terbaik, terbaik + PANJANG_KUTIPAN);
 }
@@ -254,11 +268,17 @@ export class Korpus {
   cari(pertanyaan, jumlah = 3, skorMinimal = SKOR_MINIMAL) {
     const batasBawah = Math.min(skorMinimal, SKOR_MINIMAL_TETANGGA);
     // Materi tambahan punya indeks sendiri, tapi keduanya dinilai dengan statistik gabungan agar skornya setara.
-    const urut = [...this.nilai_(pertanyaan, batasBawah, this.tambahan), ...(this.tambahan?.nilai_(pertanyaan, batasBawah, this) ?? [])]
-      .sort((a, b) => b.s - a.s);
-    const bobot = new Map(tokenPertanyaan(pertanyaan).map((t) => [t, this.idf_(t)]));
+    const tokens = tokenPertanyaan(pertanyaan, (t) => this.indeks.has(t) || Boolean(this.tambahan?.indeks.has(t)));
+    const sebutBpom = POLA_BPOM.test(pertanyaan);
+    const urut = [...this.nilai_(tokens, batasBawah, this.tambahan, sebutBpom),
+      ...(this.tambahan?.nilai_(tokens, batasBawah, this, sebutBpom) ?? [])].sort((a, b) => b.s - a.s);
+    const bobot = new Map(tokens.map((t) => [t, this.idf_(t)]));
     const kutip = ({ p: { tokenJudul, ...p }, s }, tanda = {}) => ({ ...p, teks: jendela(p.teks, bobot), skor: Math.round(s * 10) / 10, ...tanda });
-    const ambang = Math.min(skorMinimal, Math.max(SKOR_MINIMAL_PENDEK, RASIO_CAKUPAN * this.bobotPertanyaan_(pertanyaan)));
+    // Ambang pendek hanya untuk pertanyaan yang memuat kata domain: ucapan pendek tanpa topik ("ulangi", "siap kak", "terus
+    // gimana") selalu mudah tertutup oleh judul dokumen yang kebetulan memuat katanya.
+    const ambang = tokens.some((t) => KATA_DOMAIN.has(t))
+      ? Math.min(skorMinimal, Math.max(SKOR_MINIMAL_PENDEK, RASIO_CAKUPAN * this.bobotPertanyaan_(pertanyaan)))
+      : skorMinimal;
     const hasil = [], sudah = new Set(), dipakai = new Set();
     for (const h of urut) {
       if (h.s < ambang || hasil.length >= jumlah) break;
@@ -292,15 +312,16 @@ export class Korpus {
   }
 
   /**
-   * Skor BM25 tiap potongan di indeks ini, tanpa potongan dari materi nonaktif. `lain` ikut dihitung dalam idf.
-   * Hanya potongan yang cocok dengan kata domain atau kata judulnya sendiri yang dinilai (lihat KATA_DOMAIN).
+   * Skor BM25 tiap potongan di indeks ini untuk token pertanyaan (tokenPertanyaan), tanpa potongan dari materi nonaktif.
+   * `lain` ikut dihitung dalam idf. Hanya potongan yang cocok dengan kata domain atau kata judulnya sendiri yang dinilai
+   * (lihat KATA_DOMAIN), kecuali `semuaBerjangkar` (pertanyaan menyebut BPOM).
    */
-  nilai_(pertanyaan, skorMinimal, lain = null) {
+  nilai_(tokens, skorMinimal, lain = null, semuaBerjangkar = false) {
     const N = this.potongan.length + (lain?.potongan.length ?? 0);
     const rataPanjang = lain ? (this.rataPanjang * this.potongan.length + lain.rataPanjang * lain.potongan.length) / N : this.rataPanjang;
     const skor = new Map();
     const berjangkar = new Set();
-    for (const t of tokenPertanyaan(pertanyaan)) {
+    for (const t of tokens) {
       const daftar = this.indeks.get(t);
       if (!daftar) continue;
       const df = (daftar.length + (lain?.indeks.get(t)?.length ?? 0)) / 2;
@@ -318,7 +339,7 @@ export class Korpus {
     const hasil = [];
     for (const [id, s] of skor) {
       const p = this.potongan[id];
-      if (s >= skorMinimal && berjangkar.has(id) && !this.nonaktif.has(p.kunci)) hasil.push({ p, s });
+      if (s >= skorMinimal && (semuaBerjangkar || berjangkar.has(id)) && !this.nonaktif.has(p.kunci)) hasil.push({ p, s });
     }
     return hasil;
   }
