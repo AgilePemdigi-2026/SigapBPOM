@@ -47,12 +47,22 @@ test('nfr_6 pertanyaan medis dan keamanan konsumsi diteruskan ke petugas', () =>
     'Apakah jamu resmi ini cocok untuk penderita darah tinggi?',
     'Apakah obat legal ini cocok untuk anak?',
     'Apakah jamu terdaftar ini untuk penderita diabetes?',
+    'minum obat apa ya kalau pusing',
+    'efek samping minum bodrex kebanyakan apa',
+    // Permintaan dilayani manusia.
+    'saya mau ngomong sama petugas aja',
+    'bisa sambungkan ke cs manusia',
+    'operator aja deh',
   ]) assert.ok(butuhPetugas(u), u);
   for (const u of [
     'Apa bedanya obat bebas dan obat keras?',
     'Apa syarat izin edar suplemen kesehatan?',
     'Bagaimana cara cek nomor registrasi kosmetik?',
     'Apa tugas BPOM?',
+    // Menanyakan identitas produk atau cara melapor bukan nasihat medis.
+    'GKL 0123456789 A1 itu obat apa',
+    'cara lapor efek samping obat ke bpom gimana',
+    'petugas bpom tugasnya apa',
   ]) assert.ok(!butuhPetugas(u), u);
 });
 
