@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { KatalogMateriSupabase, Korpus, akar, kunciMateri, labelPeraturan, pesanKutipan, potong, tanggalIndonesia, token, tokenPertanyaan } from './pengetahuan.mjs';
+import {
+  KatalogMateriSupabase, Korpus, SKOR_MINIMAL, akar, jendela, kunciMateri, labelPeraturan, pesanKutipan, potong, tanggalIndonesia, token, tokenPertanyaan,
+} from './pengetahuan.mjs';
 import { RiwayatPanggilan } from './percakapan.mjs';
 
 const dok = (judul, nomor, tahun, badan) => `---
@@ -77,7 +79,8 @@ test('graf: tetangga di urutan terakhir, tidak menggeser kutipan utama kedua', (
     + 'Pasal 9 Izin edar suplemen berlaku lima tahun dan dapat diperpanjang.'));
   k.tambah('obat.md', dok('Registrasi Obat', '24', '2017', 'Pasal 2 Obat wajib memiliki izin edar sebelum diedarkan.'));
   k.selesai();
-  const hasil = k.cari('izin edar suplemen kesehatan obat', 3, 0.1);
+  // "obat" bukan stopword lagi, jadi pertanyaan uji tanpa "obat" agar dokumen suplemen tetap teratas.
+  const hasil = k.cari('izin edar suplemen kesehatan', 3, 0.1);
   assert.deepEqual(hasil.map((h) => [h.judul, Boolean(h.perluasan)]),
     [['Pengawasan Suplemen Kesehatan', false], ['Registrasi Obat', false], ['Pengawasan Suplemen Kesehatan', true]]);
 });
@@ -217,4 +220,93 @@ test('req_1_6 pertanyaan "bagaimana ..." ikut mencari "cara", dan kata pengisi l
   assert.ok(tokenPertanyaan('Eh, bagaimana saya mendaftarkan produk saya ke BPOM?').includes('cara'));
   assert.ok(!tokenPertanyaan('Eh, bagaimana saya mendaftarkan produk').includes('eh'));
   assert.ok(!tokenPertanyaan('apa itu BPOM').includes('cara'));
+});
+
+test('req_1_6 akar menyamakan partikel -nya, akhiran lisan -in hanya di pertanyaan', () => {
+  assert.equal(akar('merkurinya'), akar('merkuri'));
+  assert.ok(tokenPertanyaan('gimana cara daftarin produk').includes('daftar'));
+  assert.deepEqual(token('formalin vitamin'), ['formalin', 'vitamin'], 'korpus tidak dipangkas -in');
+  // Kata yang dikenal korpus tidak dipangkas: "formalin" tidak ikut mencari "formal".
+  assert.ok(!tokenPertanyaan('formalin di tahu', (t) => t === 'formalin').includes('formal'));
+  // Awalan per- dan padanan online -> daring dibuang: menggeser "perizinan apotek online" dari dokumen Apotek.
+  const t = tokenPertanyaan('perizinan apotek online');
+  assert.ok(!t.includes('izin') && !t.includes('daring'), t.join(' '));
+});
+
+test('req_1_6 "-in" kata korpus tidak mencari kata lain: "formalin" tidak mengutip dokumen "formal"', () => {
+  const k = new Korpus();
+  k.tambah('f.md', dok('Bahaya Formalin pada Pangan', '1', '2020', 'Pasal 1 Formalin dilarang dipakai pada tahu dan pangan lain.'));
+  k.tambah('s.md', dok('Tata Naskah Surat Formal', '2', '2020', 'Pasal 1 Surat formal memakai bahasa formal.'));
+  k.selesai();
+  assert.deepEqual(k.cari('formalin itu apa', 3, 0).map((h) => h.judul), ['Bahaya Formalin pada Pangan']);
+});
+
+test('req_1_6 "obat" dan "makanan" tetap token, kata pengisi lisan dibuang', () => {
+  assert.deepEqual(token('apa itu obat tradisional'), ['obat', 'tradisional']);
+  assert.deepEqual(token('ga aja udah sih kok'), []);
+});
+
+test('req_1_8 kutipan hanya untuk potongan yang cocok dengan kata domain atau judulnya sendiri', () => {
+  const k = new Korpus();
+  k.tambah('musnah.md', dok('Pemusnahan Produk Ilegal', '1', '2020',
+    'Pasal 1 Rendang padang, rendang ikan, dan rendang daging tanpa izin edar dimusnahkan. Pasal 2 Thank you for your attention.'));
+  k.tambah('teh.md', dok('Klarifikasi Kantong Teh Celup', '2', '2020', 'Pasal 1 Kantong teh celup yang beredar aman digunakan.'));
+  k.selesai();
+  assert.deepEqual(k.cari('resep rendang padang gimana', 3, 0), [], 'kata langka tanpa kata domain tidak dikutip');
+  assert.deepEqual(k.cari('thank you kak', 3, 0), []);
+  assert.equal(k.cari('rendang tanpa izin edar', 3, 0)[0]?.judul, 'Pemusnahan Produk Ilegal');
+  assert.equal(k.cari('teh celup aman ga', 3, 0)[0]?.judul, 'Klarifikasi Kantong Teh Celup', 'kata judul dokumen ikut menjadi penanda topik');
+});
+
+test('req_1_6 pertanyaan pendek yang tertutup baik dikutip walau skornya di bawah SKOR_MINIMAL', () => {
+  const k = new Korpus();
+  k.tambah('ot.md', dok('Memilih Obat Tradisional yang Baik', '3', '2023', 'Pasal 1 Obat tradisional adalah bahan atau ramuan yang digunakan turun-temurun.'));
+  for (let i = 0; i < 40; i++) k.tambah(`o${i}.md`, dok(`Pengawasan Obat ${i}`, String(10 + i), '2020', `Pasal 1 Obat jenis ${i} wajib memiliki izin edar.`));
+  k.selesai();
+  const [hasil] = k.cari('apa itu obat tradisional');
+  assert.equal(hasil?.judul, 'Memilih Obat Tradisional yang Baik');
+  assert.ok(hasil.skor < SKOR_MINIMAL);
+  assert.deepEqual(k.cari('obat'), [], 'kata umum saja tidak cukup');
+});
+
+test('req_1_6 kutipan diambil dari bagian potongan yang memuat kata yang ditanyakan', () => {
+  const teks = `${'Kalimat pembuka tentang pengawasan kosmetik. '.repeat(20)}Hidrokinon dilarang dalam kosmetik karena berbahaya.`;
+  const kutipan = jendela(teks, new Map([['hidrokinon', 6], ['kosmetik', 2]]));
+  assert.match(kutipan, /Hidrokinon dilarang/);
+  assert.ok(kutipan.length <= 600);
+  assert.equal(jendela('pendek', new Map()), 'pendek');
+});
+
+test('req_1_8 ucapan pendek tanpa kata domain ("ulangi", "siap kak") tidak memakai ambang pendek', () => {
+  const k = new Korpus();
+  k.tambah('ulang.md', dok('Registrasi Variasi dan Ulang', '5', '2021', 'Pasal 1 Persetujuan dapat diajukan ulang setelah masa berlaku habis.'));
+  k.tambah('siap.md', dok('Kesiapan Siap Saji', '6', '2021', 'Pasal 1 Siap saji berarti siap dikonsumsi.'));
+  for (let i = 0; i < 40; i++) k.tambah(`o${i}.md`, dok(`Pengawasan Obat ${i}`, String(10 + i), '2020', `Pasal 1 Obat jenis ${i} wajib memiliki izin edar.`));
+  k.selesai();
+  for (const u of ['ulangi', 'bisa diulang', 'siap kak', 'oke siap', 'terus gimana', 'benar', 'contohnya', 'jadi gimana', 'terus apa', 'bantu']) {
+    assert.deepEqual(k.cari(u), [], u);
+  }
+  assert.ok(k.cari('ulangi', 3, 0).length, 'potongannya tetap ada, hanya di bawah SKOR_MINIMAL');
+});
+
+test('req_1_8 istilah sah di luar daftar awal dan pertanyaan yang menyebut BPOM tetap dikutip', () => {
+  const k = new Korpus();
+  k.tambah('tembakau.md', dok('Pengawasan Produk Tembakau', '7', '2022', 'Pasal 1 Pelaku usaha wajib menguji kadar nikotin dan tar.'));
+  k.tambah('kos.md', dok('Persyaratan Teknis Bahan Kosmetik', '8', '2022',
+    'Pasal 1 Risiko alergi meningkat bila pernah memakai tato black henna temporer. Pasal 2 Deodoran roll-on dibatasi kadarnya.'));
+  k.tambah('susu.md', dok('Ketentuan Istilah Milk', '9', '2025', 'Pasal 1 Sari kedelai boleh memakai istilah soy milk, bukan susu murni.'));
+  k.tambah('ot.md', dok('Memilih Obat Tradisional yang Baik', '3', '2023', 'Pasal 1 Cek KLIK sebelum membeli: kemasan, label, izin edar, kedaluwarsa.'));
+  k.selesai();
+  assert.equal(k.cari('bahaya nikotin apa', 3, 0)[0]?.judul, 'Pengawasan Produk Tembakau');
+  assert.equal(k.cari('tato temporer pakai henna aman ga', 3, 0)[0]?.judul, 'Persyaratan Teknis Bahan Kosmetik');
+  assert.equal(k.cari('apakah deodoran perlu izin bpom', 3, 0)[0]?.judul, 'Persyaratan Teknis Bahan Kosmetik');
+  assert.equal(k.cari('susu kedelai aman ga', 3, 0)[0]?.judul, 'Ketentuan Istilah Milk');
+  assert.equal(k.cari('gimana sih caranya cek bpom', 3, 0)[0]?.judul, 'Memilih Obat Tradisional yang Baik');
+  assert.deepEqual(k.cari('gimana sih caranya cek', 3, 0), [], 'tanpa BPOM, "cek" saja bukan penanda topik');
+});
+
+test('req_1_6 jendela kembali ke awal potongan bila tidak ada kata pertanyaan di teksnya', () => {
+  const teks = `Awal potongan. ${'Kalimat lain tentang pengawasan pangan. '.repeat(30)}Ekor potongan.`;
+  assert.ok(jendela(teks, new Map([['garam', 5]])).startsWith('Awal potongan.'));
+  assert.ok(jendela(teks, new Map()).startsWith('Awal potongan.'));
 });

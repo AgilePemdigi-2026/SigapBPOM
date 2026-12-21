@@ -6,16 +6,22 @@ const URL_TOKEN = 'https://api.elevenlabs.io/v1/single-use-token/realtime_scribe
 const URL_SESI = 'wss://api.elevenlabs.io/v1/speech-to-text/realtime';
 
 /**
- * Alamat WebSocket satu sesi: parameter ditetapkan server, panel mengirim PCM 16 kHz, VAD menutup ucapan setelah jeda.
- * Peredam bising: `ambangVad` di atas bawaan ElevenLabs (0,4) dan `bicaraMinMs` membuat suara pelan, jauh, atau sekejap
- * (orang lain di sekitar, ketukan) tidak dianggap ucapan; `filter_background_audio` menyaring suara latar di server.
+ * Alamat WebSocket satu sesi: parameter ditetapkan server, panel mengirim PCM 16 kHz.
+ * `manual` (mode tahan untuk bicara): ucapan ditetapkan saat penelepon melepas tombol, panel mengirim commit sendiri, tanpa VAD.
+ * Selain itu VAD menutup ucapan setelah jeda. Peredam bising: `ambangVad` di atas bawaan ElevenLabs (0,4) dan `bicaraMinMs`
+ * membuat suara pelan, jauh, atau sekejap (orang lain di sekitar, ketukan) tidak dianggap ucapan; `filter_background_audio`
+ * menyaring suara latar di server. `jedaDetik` 1,2 agar jeda berpikir di tengah kalimat tidak memotong ucapan.
  * Naikkan ambangVad bila suara luar masih masuk, turunkan bila ucapan penelepon sering terpotong.
  */
-export function alamatSttRealtime(token, { model = 'scribe_v2_realtime', jedaDetik = 0.8, ambangVad = 0.5, bicaraMinMs = 250 } = {}) {
-  const p = new URLSearchParams({
-    model_id: model, token, audio_format: 'pcm_16000', language_code: 'ind', commit_strategy: 'vad', vad_silence_threshold_secs: String(jedaDetik),
-    vad_threshold: String(ambangVad), min_speech_duration_ms: String(bicaraMinMs), filter_background_audio: 'true',
-  });
+export function alamatSttRealtime(token, { model = 'scribe_v2_realtime', manual = false, jedaDetik = 1.2, ambangVad = 0.6, bicaraMinMs = 400 } = {}) {
+  const p = new URLSearchParams({ model_id: model, token, audio_format: 'pcm_16000', language_code: 'ind', filter_background_audio: 'true' });
+  if (manual) p.set('commit_strategy', 'manual');
+  else {
+    p.set('commit_strategy', 'vad');
+    p.set('vad_silence_threshold_secs', String(jedaDetik));
+    p.set('vad_threshold', String(ambangVad));
+    p.set('min_speech_duration_ms', String(bicaraMinMs));
+  }
   return `${URL_SESI}?${p}`;
 }
 

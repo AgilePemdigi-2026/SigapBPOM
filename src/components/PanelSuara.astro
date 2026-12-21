@@ -45,7 +45,15 @@ const bars = [0.5, 0.9, 0.6, 1, 0.7, 0.4, 0.85, 0.55, 0.95, 0.5, 0.7, 0.45];
           <span class="ps-suara-label">Mikrofon</span>
           <span class="ps-suara-sw" aria-hidden="true"></span>
         </button>
+        <button type="button" class="ps-suara" data-otomatis role="switch" aria-checked="false" title="Dengarkan otomatis tanpa menahan tombol">
+          <i class="icon-audio-lines" aria-hidden="true"></i>
+          <span class="ps-suara-label">Otomatis</span>
+          <span class="ps-suara-sw" aria-hidden="true"></span>
+        </button>
       </div>
+      <button type="button" class="ps-tahan" data-tahan aria-label="Tahan untuk bicara, lepas untuk mengirim (atau tahan Spasi)">
+        <i class="icon-mic" aria-hidden="true"></i><span data-tahan-label>Tahan untuk bicara</span><kbd>Spasi</kbd>
+      </button>
       <div class="ps-ketik-baris">
         <label class="sr-only" for={`ps-ketik-${mode}`}>Ketik pertanyaan untuk CS AI</label>
         <input id={`ps-ketik-${mode}`} class="ps-input" data-input type="text" maxlength="500" placeholder="Ketik pertanyaan…" enterkeyhint="send" />
@@ -88,7 +96,12 @@ const bars = [0.5, 0.9, 0.6, 1, 0.7, 0.4, 0.85, 0.55, 0.95, 0.5, 0.7, 0.45];
   const kabari = (p: PeristiwaCari) => window.dispatchEvent(new CustomEvent(NAMA_PERISTIWA, { detail: p }));
   const PESAN_MENU = 'Tekan 1 untuk informasi produk, tekan 2 untuk pengaduan.'; // REQ-1.1
   // Deteksi giliran bicara sederhana dari kekuatan sinyal mikrofon; ambangnya mengikuti bising ruangan (lib/ambangSuara).
-  const JEDA_SELESAI_MS = 800;
+  const JEDA_SELESAI_MS = 1_200;
+  // Mode tahan untuk bicara: tekanan lebih singkat dari ini dianggap tidak sengaja, dan transkrip final ditunggu paling lama
+  // sekian setelah tombol dilepas.
+  const TAHAN_MIN_MS = 300;
+  const TUNGGU_FINAL_MS = 4_000;
+  const UCAPAN_TAHAN_MAKS_MS = 60_000;
   const UCAPAN_MAKS_MS = 15_000;
   const TUNGGU_MAKS_MS = 8_000;
   // Sesi STT realtime ditutup bila penelepon diam selama ini, karena setiap detik audio yang dikirim ditagih.
@@ -144,9 +157,14 @@ const bars = [0.5, 0.9, 0.6, 1, 0.7, 0.4, 0.85, 0.55, 0.95, 0.5, 0.7, 0.45];
     // Tombol "Mikrofon": penelepon bisa membisukan mikrofon selagi berpikir atau berbicara dengan orang lain,
     // supaya ucapan itu tidak ikut terkirim ke CS AI. Selama bisu tidak ada yang direkam maupun dialirkan ke STT.
     let micAktif = true;
+    // Mode tahan untuk bicara (bawaan, seperti dikte Claude Code): mikrofon hanya mendengar selama tombol atau Spasi ditahan,
+    // ucapan dikirim saat dilepas. `otomatis` mengembalikan mode lama: mendengar terus dan memotong ucapan setelah jeda.
+    let otomatis = localStorage.getItem('sigap:mic-otomatis') === '1', ditahan = false, mulaiTahanSejak = 0;
+    let lepas: (() => void) | null = null;
     let akhiriPutar: (() => void) | null = null;
     const input = $<HTMLInputElement>('[data-input]'), kirimBtn = $<HTMLButtonElement>('[data-kirim]'), suaraBtn = $<HTMLButtonElement>('[data-suara]');
     const micBtn = $<HTMLButtonElement>('[data-mic]');
+    const otomatisBtn = $<HTMLButtonElement>('[data-otomatis]'), tahanBtn = $<HTMLButtonElement>('[data-tahan]');
     const pemutar = new Audio();
     // Tempo bicara gaya CS. Model TTS v3 tidak punya pengaturan kecepatan, jadi audio dipercepat di sini
     // dengan nada tetap. defaultPlaybackRate dipakai karena mengganti src mengembalikan playbackRate ke nilai itu.
@@ -161,7 +179,12 @@ const bars = [0.5, 0.9, 0.6, 1, 0.7, 0.4, 0.85, 0.55, 0.95, 0.5, 0.7, 0.45];
       const ended = phase === 'ended', live = !ended && phase !== 'connecting';
       tr.innerHTML = msgs.map(render).join('');
       tr.scrollTop = tr.scrollHeight;
-      $('[data-state]').textContent = ended ? 'BERAKHIR' : phase === 'connecting' ? 'MENYAMBUNGKAN' : !micAktif && mode === 'diam' ? 'MIKROFON MATI' : LABEL[mode];
+      $('[data-state]').textContent = ended ? 'BERAKHIR' : phase === 'connecting' ? 'MENYAMBUNGKAN' : !micAktif && mode === 'diam' ? 'MIKROFON MATI'
+        : !otomatis && mode === 'diam' && live && mic ? 'TAHAN UNTUK BICARA' : LABEL[mode];
+      tahanBtn.hidden = otomatis || ended;
+      tahanBtn.disabled = !live || !micAktif || !mic || mode === 'memproses';
+      tahanBtn.classList.toggle('aktif', ditahan);
+      $('[data-tahan-label]').textContent = ditahan ? 'Lepas untuk mengirim' : 'Tahan untuk bicara';
       root.classList.toggle('live', live);
       root.classList.toggle('ended', ended);
       $('[data-dur]').textContent = stamp();
@@ -216,6 +239,16 @@ const bars = [0.5, 0.9, 0.6, 1, 0.7, 0.4, 0.85, 0.55, 0.95, 0.5, 0.7, 0.45];
         if (mode === 'mendengar') setMode('diam');
         else paint();
       } else if (!sibuk && (phase === 'menu' || phase === 'flow') && mode === 'diam') dengar();
+      else paint();
+    }
+
+    // Saklar "Otomatis": mendengar terus seperti telepon (VAD), atau tahan untuk bicara. Pilihan disimpan di browser.
+    function aturOtomatis(aktif: boolean) {
+      otomatis = aktif;
+      localStorage.setItem('sigap:mic-otomatis', aktif ? '1' : '0');
+      otomatisBtn.setAttribute('aria-checked', String(aktif));
+      ditahan = false;
+      if (!sibuk && (phase === 'menu' || phase === 'flow') && (mode === 'diam' || mode === 'mendengar')) dengar();
       else paint();
     }
 
@@ -398,6 +431,7 @@ const bars = [0.5, 0.9, 0.6, 1, 0.7, 0.4, 0.85, 0.55, 0.95, 0.5, 0.7, 0.45];
     }
 
     function berhentiRekam() {
+      lepas = null;
       stt?.tutup();
       stt = null;
       clearInterval(pantau);
@@ -410,23 +444,51 @@ const bars = [0.5, 0.9, 0.6, 1, 0.7, 0.4, 0.85, 0.55, 0.95, 0.5, 0.7, 0.45];
       berhentiRekam();
       sibuk = false;
       if (phase === 'ended' || phase === 'connecting' || !mic || !ctx || !analis || mengetik || !micAktif) { setMode('diam'); return; }
+      // Mode tahan: panel menunggu tombol atau Spasi ditahan, tidak ada yang didengar sebelum itu.
+      if (!otomatis) { setMode('diam'); return; }
       setMode('mendengar');
       ctx.resume().catch(() => {});
       if (realtime && !giliranTiruan && ctx.audioWorklet) dengarLive();
       else dengarLokal();
     }
 
+    // Tahan untuk bicara: jawaban yang sedang diputar dihentikan (penelepon menyela), lalu ucapan direkam sampai dilepas.
+    function mulaiTahan() {
+      if (otomatis || ditahan || !micAktif || !mic || !ctx || !analis || (phase !== 'menu' && phase !== 'flow')) return;
+      if (mode === 'memproses') return;
+      if (mode === 'berbicara') { hentikanSuara(); sibuk = false; }
+      if (sibuk) return;
+      ditahan = true;
+      mulaiTahanSejak = Date.now();
+      berhentiRekam();
+      setMode('mendengar');
+      ctx.resume().catch(() => {});
+      if (realtime && !giliranTiruan && ctx.audioWorklet) dengarLive(true);
+      else dengarLokal(true);
+    }
+
+    function lepasTahan() {
+      if (!ditahan) return;
+      ditahan = false;
+      // Tekanan sekejap (tidak sengaja) dibatalkan tanpa mengirim apa pun.
+      if (Date.now() - mulaiTahanSejak < TAHAN_MIN_MS) { dengar(); return; }
+      const l = lepas;
+      lepas = null;
+      if (l) l(); else paint();
+    }
+
     // Transkrip live (REQ-1.2): selama mendengarkan, audio dialirkan langsung ke STT realtime ElevenLabs dan teks sementaranya
     // tampil di gelembung penelepon. Begitu ucapan ditetapkan (jeda 0,8 detik), teksnya dikirim sebagai giliran teks. Bila token
     // atau koneksi gagal, sisa panggilan kembali ke rekam lalu unggah.
-    async function dengarLive() {
+    async function dengarLive(tahan = false) {
       let ws: WebSocket | null = null, node: AudioWorkletNode | null = null;
-      let gelembung: Msg | null = null, siap = false, batasDiam: number | undefined, batasUcapan: number | undefined;
+      let gelembung: Msg | null = null, siap = false, dilepas = false, batasDiam: number | undefined, batasUcapan: number | undefined;
       const tertunda: string[] = [];
       const s = {
         tutup() {
           clearTimeout(batasDiam);
           clearTimeout(batasUcapan);
+          if (lepas === lepasIni) lepas = null;
           try { if (node) keluaran?.disconnect(node); } catch { /* sudah terputus */ }
           node?.port.close();
           node?.disconnect();
@@ -440,9 +502,22 @@ const bars = [0.5, 0.9, 0.6, 1, 0.7, 0.4, 0.85, 0.55, 0.95, 0.5, 0.7, 0.45];
       const selesai = () => { s.tutup(); stt = null; };
       // Giliran ini kembali ke rekam lalu unggah. `permanen` (token ditolak, koneksi tidak pernah tersambung, auth atau kuota)
       // mematikan transkrip live untuk sisa panggilan; gangguan sesaat hanya berlaku untuk giliran ini.
-      const gagalLive = (permanen: boolean) => { if (!aktif()) return; if (permanen) realtime = false; selesai(); dengarLokal(); };
+      // Dalam mode tahan, rekaman cadangan hanya dimulai bila tombol masih ditahan.
+      const gagalLive = (permanen: boolean) => {
+        if (!aktif()) return;
+        if (permanen) realtime = false;
+        selesai();
+        if (!tahan) dengarLokal(); else if (ditahan) dengarLokal(true); else dengar();
+      };
+      // Tombol dilepas: tetapkan ucapan sekarang (commit manual), lalu tunggu transkrip final sebentar. Tanpa ucapan, kembali menunggu.
+      const lepasIni = () => {
+        dilepas = true;
+        if (siap) kirim('', true);
+        batasUcapan = window.setTimeout(() => { if (aktif()) { selesai(); dengar(); } }, TUNGGU_FINAL_MS);
+      };
+      if (tahan) lepas = lepasIni;
       try {
-        const r = await fetch(`${GATEWAY}/stt-realtime`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: idPanggilan }) });
+        const r = await fetch(`${GATEWAY}/stt-realtime`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: idPanggilan, tahan }) });
         const d = await r.json().catch(() => null);
         if (!aktif()) return;
         if (!r.ok || typeof d?.data?.url !== 'string') return gagalLive(true);
@@ -467,11 +542,12 @@ const bars = [0.5, 0.9, 0.6, 1, 0.7, 0.4, 0.85, 0.55, 0.95, 0.5, 0.7, 0.45];
         if (m.message_type === 'session_started') {
           siap = true;
           tertunda.splice(0).forEach((b) => kirim(b));
+          if (dilepas) kirim('', true);
         } else if (m.message_type === 'partial_transcript' && teks) {
           if (!gelembung) {
             clearTimeout(batasDiam);
-            // Ucapan yang terlalu panjang ditetapkan paksa, sama dengan batas rekaman.
-            batasUcapan = window.setTimeout(() => kirim('', true), UCAPAN_MAKS_MS);
+            // Ucapan yang terlalu panjang ditetapkan paksa, sama dengan batas rekaman. Dalam mode tahan batasnya diatur saat dilepas.
+            if (!tahan) batasUcapan = window.setTimeout(() => kirim('', true), UCAPAN_MAKS_MS);
             push({ kind: 'user', text: teks, live: true });
             gelembung = msgs[msgs.length - 1];
           } else { gelembung.text = teks; paint(); }
@@ -484,12 +560,15 @@ const bars = [0.5, 0.9, 0.6, 1, 0.7, 0.4, 0.85, 0.55, 0.95, 0.5, 0.7, 0.45];
           gagalLive(/auth|quota|unaccepted/.test(m.message_type));
         }
       };
-      // Penelepon diam lama: sesi realtime ditutup dan panel menunggu dengan deteksi suara lokal tanpa biaya.
-      batasDiam = window.setTimeout(() => { if (aktif()) { selesai(); dengarLokal(); } }, DIAM_LIVE_MS);
+      // Penelepon diam lama: sesi realtime ditutup dan panel menunggu dengan deteksi suara lokal tanpa biaya. Dalam mode tahan,
+      // tombol yang ditahan terlalu lama dilepas otomatis.
+      batasDiam = tahan
+        ? window.setTimeout(() => { if (aktif() && ditahan) lepasTahan(); }, UCAPAN_TAHAN_MAKS_MS)
+        : window.setTimeout(() => { if (aktif()) { selesai(); dengarLokal(); } }, DIAM_LIVE_MS);
     }
 
     // Rekam satu ucapan: mulai saat sinyal melewati ambang, berhenti setelah jeda hening.
-    function dengarLokal() {
+    function dengarLokal(tahan = false) {
       if (!mic || !ctx || !analis) return;
       const a = analis;
       const sampel = new Float32Array(a.fftSize);
@@ -506,6 +585,13 @@ const bars = [0.5, 0.9, 0.6, 1, 0.7, 0.4, 0.85, 0.55, 0.95, 0.5, 0.7, 0.45];
       };
       r.start(250);
       rekam = r;
+      // Mode tahan: rekam selama tombol ditahan, tanpa deteksi suara; ucapan dikirim saat dilepas.
+      if (tahan) {
+        bicaraSejak = mulai;
+        lepas = () => { if (rekam === r) r.stop(); };
+        pantau = window.setTimeout(() => { if (ditahan) lepasTahan(); }, UCAPAN_TAHAN_MAKS_MS);
+        return;
+      }
       pantau = window.setInterval(() => {
         a.getFloatTimeDomainData(sampel);
         const rms = Math.sqrt(sampel.reduce((n, x) => n + x * x, 0) / sampel.length);
@@ -668,7 +754,19 @@ const bars = [0.5, 0.9, 0.6, 1, 0.7, 0.4, 0.85, 0.55, 0.95, 0.5, 0.7, 0.45];
       if ((e.key === '1' || e.key === '2') && !(e.target instanceof HTMLInputElement)) pick(Number(e.key) as 1 | 2);
       if (e.key === 'Escape') close();
       if ((e.key === 'm' || e.key === 'M') && !(e.target instanceof HTMLInputElement) && !e.metaKey && !e.ctrlKey && !e.altKey) aturMic(!micAktif);
+      // Tahan Spasi untuk bicara, seperti dikte Claude Code. Di kolom ketik Spasi tetap mengetik spasi.
+      if (e.code === 'Space' && !otomatis && !(e.target instanceof HTMLInputElement)) {
+        e.preventDefault();
+        if (!e.repeat) mulaiTahan();
+      }
     });
+    root.addEventListener('keyup', (e) => { if (e.code === 'Space' && ditahan) { e.preventDefault(); lepasTahan(); } });
+    // Jendela kehilangan fokus saat tombol ditahan: anggap dilepas agar mikrofon tidak terus mendengar.
+    window.addEventListener('blur', () => lepasTahan());
+    tahanBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); tahanBtn.setPointerCapture(e.pointerId); mulaiTahan(); });
+    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) tahanBtn.addEventListener(ev, () => lepasTahan());
+    tahanBtn.addEventListener('contextmenu', (e) => e.preventDefault());
+    otomatisBtn.addEventListener('click', () => aturOtomatis(!otomatis));
     $('[data-ketik]').addEventListener('submit', (e) => {
       e.preventDefault();
       const teks = input.value.replace(/\s+/g, ' ').trim();
@@ -692,6 +790,7 @@ const bars = [0.5, 0.9, 0.6, 1, 0.7, 0.4, 0.85, 0.55, 0.95, 0.5, 0.7, 0.45];
       document.documentElement.classList.add('panel-open');
       aturSuara(true);
       aturMic(true);
+      aturOtomatis(otomatis);
       start();
       $('[data-end]').focus();
     };
@@ -829,7 +928,15 @@ const bars = [0.5, 0.9, 0.6, 1, 0.7, 0.4, 0.85, 0.55, 0.95, 0.5, 0.7, 0.45];
   .ps-suara-sw::after { content: ''; position: absolute; top: 2px; left: 14px; width: 14px; height: 14px; border-radius: 99px; background: var(--on-accent); box-shadow: 0 1px 3px rgba(var(--shadow-rgb), .3); transition: left .15s; }
   .ps-suara[aria-checked='false'] .ps-suara-sw { background: var(--line-3); }
   .ps-suara[aria-checked='false'] .ps-suara-sw::after { left: 2px; }
+  .ps-tahan { display: flex; align-items: center; justify-content: center; gap: 10px; height: 52px; border-radius: 999px; border: 1px solid var(--edge); background: var(--surface-2); box-shadow: var(--shadow-btn); font-size: 15px; font-weight: 600; color: var(--ink-3); touch-action: none; user-select: none; -webkit-user-select: none; transition: background .15s, transform .1s; }
+  .ps-tahan i { font-size: 19px; color: var(--blue); }
+  .ps-tahan kbd { font: 500 11.5px/1 inherit; padding: 4px 7px; border-radius: 6px; border: 1px solid var(--edge); color: var(--muted); }
+  .ps-tahan.aktif { background: var(--grad-blue); color: var(--on-accent); transform: scale(.98); }
+  .ps-tahan.aktif i, .ps-tahan.aktif kbd { color: var(--on-accent); border-color: transparent; }
+  .ps-tahan:disabled { opacity: .5; }
+  .ps-tahan[hidden] { display: none; }
   @media (prefers-reduced-motion: reduce) {
+    .ps-tahan { transition: none; }
     .ps-input, .ps-kirim, .ps-suara-sw, .ps-suara-sw::after { transition: none; }
     .ps-kirim:not(:disabled):active { transform: none; }
   }

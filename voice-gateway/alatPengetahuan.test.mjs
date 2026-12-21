@@ -147,3 +147,16 @@ test('graf: tetangga dari dokumen yang sama tidak menggandakan chip sumber di pa
   const k = { judul: 'Pengawasan Suplemen Kesehatan', label: 'Peraturan BPOM Nomor 17 Tahun 2019', sumber: 'https://contoh', teks: 'a' };
   assert.deepEqual(sumberUntukPanel([k, { ...k, teks: 'b', perluasan: true }]), [{ peraturan: k.label, judul: k.judul, url: k.sumber }]);
 });
+
+test('nfr_7 pesan kutipan melarang menyimpulkan status izin edar dan meminta inti jawaban lebih dulu', () => {
+  const pesan = pesanBasisPengetahuan([{ judul: 'Label Pangan Olahan', label: 'Peraturan BPOM Nomor 26 Tahun 2021', sumber: '', teks: POTONGAN.teks }]);
+  assert.ok(pesan.includes('Jangan menyimpulkan status atau nomor izin edar produk tertentu'));
+  assert.ok(pesan.includes('Jawab inti pertanyaan lebih dulu'));
+  assert.ok(pesan.includes('abaikan sisanya'));
+});
+
+test('req_1_8 hasil kosong juga mengatur balasan sapaan, tanpa melonggarkan jalur eskalasi', () => {
+  const pesan = pesanBasisPengetahuan([]);
+  assert.ok(pesan.includes('sebagai CS AI HaloBPOM'));
+  assert.ok(pesan.includes(`jangan menjawab dari pengetahuan sendiri; jawab hanya dengan kalimat: ${PESAN_BUTUH_PETUGAS}`));
+});

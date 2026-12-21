@@ -67,6 +67,7 @@ const KELOMPOK_PADANAN = `
   vanila vanilla
   pisang banana
   madu honey
+  putih white
   minyak oil
   bubuk serbuk powder
   kapsul capsule capsules

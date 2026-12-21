@@ -24,9 +24,16 @@ test('req_1_2 alamat sesi memakai PCM 16 kHz, bahasa Indonesia, dan commit VAD s
   assert.equal(url.searchParams.get('audio_format'), 'pcm_16000');
   assert.equal(url.searchParams.get('language_code'), 'ind');
   assert.equal(url.searchParams.get('commit_strategy'), 'vad');
-  assert.equal(url.searchParams.get('vad_silence_threshold_secs'), '0.8');
+  assert.equal(url.searchParams.get('vad_silence_threshold_secs'), '1.2');
   // Peredam bising: suara pelan atau sekejap di sekitar penelepon tidak memicu ucapan.
-  assert.equal(url.searchParams.get('vad_threshold'), '0.5');
-  assert.equal(url.searchParams.get('min_speech_duration_ms'), '250');
+  assert.equal(url.searchParams.get('vad_threshold'), '0.6');
+  assert.equal(url.searchParams.get('min_speech_duration_ms'), '400');
   assert.equal(url.searchParams.get('filter_background_audio'), 'true');
+});
+
+test('req_1_2 mode tahan untuk bicara memakai commit manual tanpa parameter VAD', () => {
+  const url = new URL(alamatSttRealtime('t', { manual: true }));
+  assert.equal(url.searchParams.get('commit_strategy'), 'manual');
+  assert.equal(url.searchParams.get('vad_threshold'), null);
+  assert.equal(url.searchParams.get('language_code'), 'ind');
 });
