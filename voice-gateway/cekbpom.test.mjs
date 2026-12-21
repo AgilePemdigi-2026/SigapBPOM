@@ -43,6 +43,48 @@ test('req_1_3 ucapan pengaduan atau keluhan tidak dicari di cekbpom', () => {
   assert.equal(kueriProduk('saya mau lapor produk tidak terdaftar', true), null);
 });
 
+test('req_1_3 niat cek dari kalimat santai, campur Inggris, dan sufiks -nya', () => {
+  assert.deepEqual(kueriProduk('tolak angin ada izin edarnya?'), { nama: 'tolak angin' });
+  assert.deepEqual(kueriProduk('sabun lifebuoy udah ada izin bpom belom'), { nama: 'sabun lifebuoy' });
+  assert.deepEqual(kueriProduk('vitamin c ipi udah ada ijin bpom blm'), { nama: 'vitamin c ipi' });
+  assert.deepEqual(kueriProduk('kopi kapal api registered di bpom ga'), { nama: 'kopi kapal api' });
+  assert.deepEqual(kueriProduk('is this wardah lipstick bpom approved'), { nama: 'wardah lipstick' });
+  assert.deepEqual(kueriProduk('eh kalau cek bpom indomie gimana'), { nama: 'indomie' });
+  // "Aman ga" untuk produk dicek registrasinya; jawabannya tidak menilai keamanan (pesanCekBpom).
+  assert.deepEqual(kueriProduk('ultra milk aman ga sih'), { nama: 'ultra milk' });
+  // NFR-6: dengan kondisi pemakai tetap pertanyaan medis untuk petugas (eskalasi.mjs).
+  assert.equal(kueriProduk('apakah susu bayi abc aman ga'), null);
+});
+
+test('req_1_3 nomor obat berakhiran huruf dan nomor yang dieja STT dikenali', () => {
+  assert.deepEqual(kueriProduk('tolong cek DKL1234567890A1'), { nomor: 'DKL 1234567890A1' });
+  assert.deepEqual(kueriProduk('GKL 0123456789 A1 ini apa'), { nomor: 'GKL 0123456789A1' });
+  assert.deepEqual(kueriProduk('em de dua dua empat lima satu nol nol nol satu dua tiga empat'), { nomor: 'MD 224510001234' });
+  assert.equal(kueriProduk('satu dua tiga empat lima enam tujuh delapan'), null);
+});
+
+test('req_1_3 PIRT, aturan umum, bahan, dan "cek" di luar produk tidak dicari di cekbpom', () => {
+  assert.equal(kueriProduk('ada nomor PIRT 2063201010123-25 itu asli ga'), null);
+  assert.equal(kueriProduk('cek klik itu apa'), null);
+  assert.equal(kueriProduk('suplemen kesehatan wajib punya izin bpom ga'), null);
+  assert.equal(kueriProduk('label halal sama izin bpom itu sama ga'), null);
+  assert.equal(kueriProduk('pemanis buatan kayak aspartam aman ga'), null);
+  assert.equal(kueriProduk('obat kadaluarsa aman ga'), null);
+  assert.equal(kueriProduk('produk tanpa izin edar itu ilegal ga'), null);
+  assert.equal(kueriProduk('cek ongkir jne ke surabaya'), null);
+  assert.equal(kueriProduk('mau ngadu kak, beli jamu online ternyata ga ada izinnya'), null);
+  assert.equal(namaKurangJelas('mau daftar produk gimana'), false, 'tanpa nama, "gimana" menanyakan cara');
+});
+
+test('req_1_4 sapaan atau penutup setelah diminta nama produk bukan nama kurang jelas', () => {
+  for (const ucapan of ['halo kak', 'oke makasih kak', 'selamat pagi']) {
+    assert.equal(kueriProduk(ucapan, true), null, ucapan);
+    assert.equal(namaKurangJelas(ucapan, true), false, ucapan);
+  }
+  assert.deepEqual(kueriProduk('halo, cek indomie goreng'), { nama: 'indomie goreng' });
+  assert.deepEqual(kueriProduk('indomie?', true), { nama: 'indomie' });
+});
+
 const baris = (n) => ({ PRODUCT_NAME: `Produk ${n}`, PRODUCT_BRANDS: 'Merek', PRODUCT_REGISTER: `MD 00${n}`, STATUS: 'Berlaku', REGISTRAR: 'PT &amp; Co', PRODUCT_EXPIRED: '2027-12-12' });
 
 function fetchTiruan(data, log = []) {

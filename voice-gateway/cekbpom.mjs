@@ -21,22 +21,46 @@ const BATAS_WAKTU_CADANGAN_MS = 2500;
 const AGEN = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 SigapBPOM/1.0';
 
 // Kode nomor izin edar: pangan (MD/ML/PIRT), obat (DBL/DKL/GKL/...), kosmetik (NA/NB/NC/...), jamu dan suplemen (TR/TI/SD/SI).
-export const KODE_IZIN_EDAR = 'MD|ML|PIRT|NA|NB|NC|ND|NE|TR|TI|TL|TS|SD|SI|SL|DBL|DKL|DTL|DPL|GBL|GKL|GTL';
-const POLA_NOMOR = new RegExp(`\\b(${KODE_IZIN_EDAR})\\s?-?\\s?(\\d[\\d\\s]{5,16}\\d)\\b`, 'i');
-const POLA_NIAT = /\b(terdaftar|daftar|izin edar|nomor (izin|registrasi|bpom|edar)|registrasi|legal|resmi|cek ?bpom|ada bpom|sudah bpom|udah bpom|bpom nya|bpomnya|cek produk|cekin|cek(kan)?)\b/i;
-// Pertanyaan cara atau alasan ("bagaimana cara cek nomor registrasi?") dijawab dari korpus, bukan dicari di cekbpom.
-// "Bagaimana dengan / kalau X" menanyakan produk lain, bukan cara, jadi tidak dihitung edukasi.
-const POLA_EDUKASI = /\b((?:bagaimana|gimana)(?! (?:dengan|kalau|kalo|yang)\b)|cara|kenapa|mengapa|apa itu|apa arti|artinya|maksudnya|syarat|biaya|berapa lama)\b/i;
+// PIRT diterbitkan pemda dan tidak ada di cekbpom, jadi tidak dicari sebagai nomor (lihat POLA_EDUKASI).
+const KODE_CEKBPOM = 'MD|ML|NA|NB|NC|ND|NE|TR|TI|TL|TS|SD|SI|SL|DBL|DKL|DTL|DPL|GBL|GKL|GTL';
+export const KODE_IZIN_EDAR = `${KODE_CEKBPOM}|PIRT`;
+// Nomor obat diakhiri huruf dan angka ("DKL1234567890A1", "GKL 0123456789 A1").
+const POLA_NOMOR = new RegExp(`\\b(${KODE_CEKBPOM})\\s?-?\\s?(\\d[\\d\\s]{5,16}\\d(?:\\s?[a-z]\\d)?)\\b`, 'i');
+const TIDAK = '(?:ga|gak|gk|nggak|ngga|enggak|engga|tidak|bukan)';
+// "-nya" boleh menempel ("izin edarnya", "registrasinya").
+const POLA_NIAT = new RegExp(`\\b(terdaftar|daftar|(?:izin|ijin) (?:edar|bpom|resmi)|(?:izin|ijin)(?=nya)|nomor (?:izin|ijin|registrasi|reg|bpom|edar)|registrasi|registered|approved|legal|resmi|asli(?: ?kah| ${TIDAK})|cek ?bpom|(?:ada|sudah|udah|udh|sdh) bpom|bpom ?nya|cek produk|cekin|cek(?:kan)?)(?:nya)?\\b`, 'i');
+// NFR-6: "aman ga X" untuk produk dicek registrasinya tanpa menilai keamanan, kecuali menyebut kondisi pemakai ("susu bayi X
+// aman ga"), yang tetap diteruskan ke petugas oleh eskalasi.mjs. Daftar kondisi sama dengan KONDISI di eskalasi.mjs.
+const POLA_AMAN = new RegExp(`\\baman(?: ?kah| ${TIDAK})\\b`, 'i');
+const POLA_KONDISI = /\b(hamil|menyusui|bayi|balita|anak|lansia|penderita|darah tinggi|diabetes|maag|asma|jantung|ginjal)\b/i;
+// Pertanyaan cara, alasan, aturan umum, perbandingan, bahan, atau kondisi produk (kedaluwarsa, rusak, tanpa izin) dijawab dari
+// korpus, bukan dicari di cekbpom.
+// "Bagaimana dengan / kalau X" dan "X gimana?" menanyakan produk lain, bukan cara, jadi tidak dihitung edukasi.
+const POLA_EDUKASI = /\b((?:bagaimana|gimana)(?= \S)(?! (?:dengan|kalau|kalo|yang|ya|sih|kak|dong)\b)|cara|kenapa|mengapa|apa itu|itu apa|apa arti|artinya|maksudnya|syarat|biaya|berapa lama|wajib|harus|perlu|beda|bedanya|perbedaan|sama (?:ga|gak|nggak|enggak|tidak)|p-?irt|pemanis|pengawet|pewarna|kandungan|mengandung|zat|kedaluwarsa|kadaluarsa|kadaluwarsa|expired|rusak|penyok|tanpa (?:izin|ijin|bpom|label)|isi ulang)\b/i;
 // Ucapan pengaduan atau keluhan ("mau daftar pengaduan", "kulit saya gatal") tetap di alurnya sendiri, bukan dicari di cekbpom.
-const POLA_PENGADUAN = /\b(pengaduan|mengadu|lapor|melapor|laporkan|keluhan|efek samping|gatal|alergi)\b/i;
-const POLA_TANYA = /\b(apa|apakah|bagaimana|gimana|kenapa|mengapa|kapan|berapa|siapa|dimana|bolehkah|bisakah)\b|\?/i;
+const POLA_PENGADUAN = /\b(pengaduan|(?:me)?ngadu(?:kan)?|adukan|(?:me)?lapor(?:kan|in)?|keluhan|efek samping|gatal|alergi)\b/i;
+// "Cek" untuk hal di luar produk ("cek ongkir", "cek saldo").
+// ponytail: daftar kata tetap; tambahkan bila log giliran menunjukkan "cek X" lain yang salah dicari.
+const POLA_CEK_LAIN = /\b(ongkir|ongkos kirim|resi|saldo|pulsa|kuota|rekening|tagihan|cuaca|jadwal)\b/i;
+const POLA_TANYA = /\b(apa|apakah|bagaimana|gimana|kenapa|mengapa|kapan|berapa|siapa|dimana|bolehkah|bisakah)\b/i;
+// Sapaan, terima kasih, atau penutup. Tanpa nama produk, ucapan ini basa-basi, bukan nama yang kurang jelas.
+const POLA_SAPA = /\b(halo|hallo|hai|hi|oke|ok|okay|sip|siap|makasih|terima kasih|thanks|thank|trims|dadah|permisi|assalamualaikum|selamat (?:pagi|siang|sore|malam))\b/i;
 // Kata yang terpotong di tengah ucapan, ditandai titik-titik atau elipsis oleh STT atau ketikan ("Su... Formu...").
 const POLA_TERPOTONG = /[a-z0-9]+(?:\.{2,}|…)(?=[\s,.?!]|$)/gi;
 // Kata yang dibuang dari ucapan agar tersisa nama produk.
-const KATA_ISI = new Set(`apakah apa ya yah yang itu ini tuh sudah udah belum blm terdaftar daftar di ke dari bpom badan pom pengawas obat
-  makanan izin edar nomor no registrasi produk cek cekin cekkan cekbpom coba tolong mohon bisa minta mau ingin tanya saya aku gw legal resmi
-  aman asli ada punya kah nya dong deh sih cari carikan cariin kak bang bu ibu pak bapak mas mbak halo terima kasih makasih nama merek merk namanya kalau kalo gak
-  nggak enggak tidak ga apa-apa status statusnya sekarang masih dan atau dengan untuk bagaimana gimana terus trus lalu`.split(/\s+/));
+const KATA_ISI = new Set(`apakah apa ya yah yang itu ini tuh sudah udah udh sdh belum blm belom terdaftar daftar di ke dari bpom badan pom pengawas obat
+  makanan izin ijin edar nomor no reg registrasi registered approved produk cek cekin cekkan cekbpom coba tolong mohon bisa minta mau ingin tanya nanya saya aku gw legal resmi
+  aman asli ada punya kah nya dong deh sih kan kok nih aja cari carikan cariin kak bang bu ibu pak bapak mas mbak halo hallo hai hi oke ok okay sip siap dadah permisi
+  assalamualaikum thanks thank you trims terima kasih makasih nama merek merk namanya kalau kalo gak gk
+  nggak ngga enggak engga tidak ga apa-apa status statusnya sekarang masih dan atau dengan untuk bagaimana gimana terus trus lalu eh is this the lain lainnya mana banyak palsu`.split(/\s+/));
+
+// Ejaan kode dan angka nomor izin edar oleh STT ("em de dua dua empat ..." untuk MD 224...).
+const HURUF_EJA = { em: 'm', de: 'd', el: 'l', en: 'n', a: 'a', be: 'b', ce: 'c', te: 't', i: 'i', es: 's', ka: 'k', ge: 'g', pe: 'p' };
+const ANGKA_EJA = { nol: '0', kosong: '0', satu: '1', dua: '2', tiga: '3', empat: '4', lima: '5', enam: '6', tujuh: '7', delapan: '8', lapan: '8', sembilan: '9' };
+// ponytail: hanya huruf dan angka satu per satu; belasan dan puluhan ("dua belas") tidak dirangkai seperti digitDariUcapan di
+// eskalasi.mjs (tidak bisa diimpor karena eskalasi.mjs mengimpor modul ini).
+const nomorDieja = (teks) => teks.toLowerCase().replace(/[^a-z0-9\s]+/g, ' ').split(/\s+/)
+  .map((k) => ANGKA_EJA[k] ?? HURUF_EJA[k] ?? k).join(' ').replace(/\b([a-z0-9]) (?=[a-z0-9]\b)/g, '$1').match(POLA_NOMOR);
 
 /**
  * Ambil kueri cek registrasi dari ucapan: `{ nomor }` bila menyebut nomor izin edar, `{ nama }` bila bertanya status registrasi
@@ -56,13 +80,19 @@ export const namaKurangJelas = (ucapan, setelahMenu1 = false) => Boolean(uraikan
 
 function uraikanUcapan(ucapan, setelahMenu1) {
   const teks = String(ucapan ?? '');
-  const nomor = teks.match(POLA_NOMOR);
-  if (nomor) return { nomor: `${nomor[1].toUpperCase()} ${nomor[2].replace(/\s+/g, '')}` };
-  if (POLA_EDUKASI.test(teks) || POLA_PENGADUAN.test(teks)) return null;
-  const kata = teks.toLowerCase().replace(/[^a-z0-9\s-]+/g, ' ').split(/\s+/).filter(Boolean);
-  const niat = POLA_NIAT.test(teks) || (setelahMenu1 && kata.length <= 6 && !POLA_TANYA.test(teks));
+  const nomor = teks.match(POLA_NOMOR) ?? nomorDieja(teks);
+  if (nomor) return { nomor: `${nomor[1].toUpperCase()} ${nomor[2].replace(/\s+/g, '').toUpperCase()}` };
+  if (POLA_EDUKASI.test(teks) || POLA_PENGADUAN.test(teks) || POLA_CEK_LAIN.test(teks)) return null;
+  // Satuan dipisah dari angka ("189ml" menjadi "189 ml"). "-nya" dilepas agar "edarnya" dibuang dan "lotionnya" dicari "lotion".
+  // ponytail: kata berakhiran "nya" minimal tujuh huruf dianggap bersufiks; merek yang memang berakhiran "nya" ikut terpotong.
+  const kata = teks.toLowerCase().replace(/\bselamat (pagi|siang|sore|malam)\b/g, ' ').replace(/(\d)(ml|mg|gr|g|gram|kg|l|lt|liter|cc)\b/g, '$1 $2')
+    .replace(/[^a-z0-9\s-]+/g, ' ').split(/\s+/).filter(Boolean).map((k) => (k.length >= 7 && k.endsWith('nya') ? k.slice(0, -3) : k));
+  const niat = POLA_NIAT.test(teks) || (POLA_AMAN.test(teks) && !POLA_KONDISI.test(teks)) || (setelahMenu1 && kata.length <= 6 && !POLA_TANYA.test(teks));
   if (!niat) return null;
   const nama = kata.filter((k) => !KATA_ISI.has(k)).join(' ').trim();
+  // Tanpa nama produk, "halo kak" atau "oke makasih" adalah basa-basi atau penutup, dan "gimana" menanyakan cara;
+  // keduanya bukan nama yang kurang jelas.
+  if (!nama && (POLA_SAPA.test(teks) || /\b(bagaimana|gimana)\b/i.test(teks))) return null;
   // ponytail: hanya mengenali penanda potong yang ditulis STT atau ketikan, dan nama utuh yang diucapkan terbata
   // ("Susu... formula... sehat...") ikut diminta ulang. Ganti dengan skor keyakinan kata STT setelah uji panggilan nyata.
   const terpotong = (teks.match(POLA_TERPOTONG) ?? []).filter((k) => !KATA_ISI.has(k.replace(/[.…]+$/, '').toLowerCase())).length;

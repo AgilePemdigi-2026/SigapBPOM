@@ -4,7 +4,7 @@
 // tidak jelas dijawab dengan kalimat baku tanpa memanggil AI, sehingga status dan nomor izin edar tidak mungkin dikarang
 // model. Gangguan cekbpom diteruskan ke Hermes sebagai pesan sistem.
 import { KANDIDAT_MAKS, cekRegistrasi, hasilProduk, kueriProduk, namaKurangJelas } from './cekbpom.mjs';
-import { jenisProduk, kataUmum, kemiripan } from './namaMirip.mjs';
+import { jenisProduk, kataUmum, kemiripan, memuatKata } from './namaMirip.mjs';
 import { PESAN_LAYANAN_1, PESAN_TAWARAN_PENUTUP } from './percakapan.mjs';
 
 export const NAMA_TOOL = 'cek_registrasi_bpom';
@@ -69,22 +69,36 @@ export function nomorPilihan(ucapan, jumlah) {
 }
 
 const KEADAAN_AWAL = Object.freeze({ ulangNama: 0, kandidat: null, saran: null, namaTerakhir: null });
-// Ucapan lanjutan yang merujuk produk sebelumnya ("kalau yang rasa strawberry?", "bagaimana dengan yang cokelat?").
-const POLA_LANJUTAN = /^\s*(kalau|kalo|terus|trus|lalu|bagaimana dengan|gimana dengan|yang)\b/i;
+// Ucapan lanjutan yang merujuk produk sebelumnya ("kalau yang rasa strawberry?", "makasih, kalau milo?").
+const POLA_LANJUTAN = /^\s*(?:(?:oke|ok|sip|iya|ya|makasih|terima kasih)[\s,.!]+)?(kalau|kalo|terus|trus|lalu|bagaimana dengan|gimana dengan|yang)\b/i;
+// Kata tanya selain "bagaimana/gimana dengan": "kalau sudah kedaluwarsa masih boleh dipakai?" pertanyaan lain, bukan produk.
+const POLA_TANYA_LAIN = /\b(apa|apakah|kenapa|mengapa|kapan|berapa|siapa|dimana|boleh|bolehkah|bisa|bisakah|masih|harus)\b/i;
 
 /**
- * Lanjutan pertanyaan produk sebelumnya: sisa kata yang semuanya kata umum (rasa, varian, jenis) menggantikan varian nama terakhir
- * ("susu uht rasa strawberry" lalu "kalau yang cokelat?" menjadi "susu uht cokelat").
- * Kata khas ("kalau indomie?") berarti produk baru, jadi null.
- * ponytail: hanya menempel varian ke nama terakhir; ganti dengan penulisan ulang kueri oleh model bila rujukan lebih rumit.
+ * Lanjutan pertanyaan produk sebelumnya. Sisa kata yang semuanya kata umum (rasa, varian, jenis) menggantikan varian nama
+ * terakhir ("susu uht rasa strawberry" lalu "kalau yang cokelat?" menjadi "susu uht cokelat"); jenis produk baru menggantikan
+ * jenis lama ("scarlett serum" lalu "kalau body lotionnya?" menjadi "scarlett body lotion"). Kata khas setelah "yang" adalah
+ * varian merek yang sama ("indomie goreng" lalu "kalau yang kuah?" menjadi "indomie kuah"); tanpa "yang", atau dengan
+ * "merk", berarti produk baru ("bagaimana dengan sarimi", "terus yang merk emina?").
+ * ponytail: merek dianggap kata khas pertama nama terakhir; ganti dengan merek hasil cekbpom atau penulisan ulang kueri oleh
+ * model bila rujukan lebih rumit.
  */
 export function kueriLanjutan(ucapan, namaTerakhir) {
-  if (!namaTerakhir || !POLA_LANJUTAN.test(String(ucapan ?? ''))) return null;
-  const sisa = kueriProduk(`cek ${ucapan}`)?.nama?.split(' ');
-  if (!sisa?.length || !sisa.every(kataUmum)) return null;
-  const lama = namaTerakhir.split(' ').filter((k) => !kataUmum(k) || jenisProduk(k));
-  const baru = sisa.filter((k) => !lama.includes(k));
-  return baru.length ? [...lama, ...baru].join(' ') : null;
+  const teks = String(ucapan ?? '');
+  // "Yang ketiga aja" memilih kandidat, bukan varian.
+  if (!namaTerakhir || !POLA_LANJUTAN.test(teks) || nomorPilihan(teks, KANDIDAT_MAKS)) return null;
+  const sisa = kueriProduk(`cek ${teks}`)?.nama?.split(' ');
+  if (!sisa?.length) return null;
+  if (sisa.every(kataUmum)) {
+    const gantiJenis = sisa.some(jenisProduk);
+    const lama = namaTerakhir.split(' ').filter((k) => (!kataUmum(k) || jenisProduk(k)) && !(gantiJenis && jenisProduk(k)));
+    const baru = sisa.filter((k) => !lama.includes(k));
+    return baru.length ? [...lama, ...baru].join(' ') : null;
+  }
+  if (POLA_TANYA_LAIN.test(teks)) return null;
+  const merek = namaTerakhir.split(' ').find((k) => k.length >= 3 && !kataUmum(k));
+  const varian = /\byang\b/i.test(teks) && !/\b(merk|merek)\b/i.test(teks) && merek && !sisa.includes(merek);
+  return varian ? [merek, ...sisa].join(' ') : sisa.join(' ');
 }
 
 /**
@@ -112,7 +126,8 @@ async function cariMirip(cekBpom, nama) {
 function kandidatBernama(ucapan, kandidat) {
   const kata = kueriProduk(ucapan, true)?.nama?.split(' ');
   if (!kata) return null;
-  const cocok = kandidat.filter((p) => kata.every((k) => p.nama.toLowerCase().includes(k)));
+  // Per kata, bukan potongan teks: "oke" tidak memilih "Rasa Cokelat".
+  const cocok = kandidat.filter((p) => kata.every((k) => memuatKata(p.nama, k)));
   return cocok.length === 1 ? cocok[0] : null;
 }
 

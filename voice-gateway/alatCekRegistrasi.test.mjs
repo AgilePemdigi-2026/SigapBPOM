@@ -233,6 +233,27 @@ test('req_1_4 tanpa merek mirip, atau adapter tanpa cariMirip, tetap pesan kamus
 test('req_1_3 pertanyaan lanjutan memakai produk sebelumnya, varian lama diganti, kata khas berarti produk baru', () => {
   assert.equal(kueriLanjutan('kalau yang rasa strawberry?', 'susu uht'), 'susu uht rasa strawberry');
   assert.equal(kueriLanjutan('bagaimana dengan yang cokelat?', 'susu uht rasa strawberry'), 'susu uht cokelat');
-  assert.equal(kueriLanjutan('kalau indomie?', 'susu uht'), null);
+  assert.equal(kueriLanjutan('kalau indomie?', 'susu uht'), 'indomie');
   assert.equal(kueriLanjutan('kalau yang rasa strawberry?', null), null);
+});
+
+test('req_1_3 lanjutan: varian khas setelah "yang", merek baru, jenis baru, dan bukan lanjutan', () => {
+  assert.equal(kueriLanjutan('kalau yang kuah?', 'indomie goreng'), 'indomie kuah');
+  assert.equal(kueriLanjutan('yang 189ml?', 'bear brand'), 'bear 189 ml');
+  assert.equal(kueriLanjutan('kalau body lotionnya?', 'scarlett serum'), 'scarlett body lotion');
+  assert.equal(kueriLanjutan('bagaimana dengan mie sedaap?', 'indomie goreng'), 'mie sedaap');
+  assert.equal(kueriLanjutan('terus yang merk emina?', 'wardah sunscreen'), 'emina');
+  assert.equal(kueriLanjutan('makasih, kalau milo?', 'bear brand'), 'milo');
+  // Pilihan kandidat, pertanyaan lain, atau tanpa nama bukan lanjutan.
+  assert.equal(kueriLanjutan('yang ketiga aja', 'wardah'), null);
+  assert.equal(kueriLanjutan('kalau sudah kedaluwarsa masih boleh dipakai?', 'indomie'), null);
+  assert.equal(kueriLanjutan('terus cara ceknya gimana', 'indomie'), null);
+  assert.equal(kueriLanjutan('terus yang merk lain?', 'indomie'), null);
+});
+
+test('req_1_5 kandidat dipilih per kata: "oke makasih" tidak memilih kandidat "Rasa Cokelat"', async () => {
+  const kandidat = [{ ...PRODUK[0], nama: 'Indomie Original' }, { ...PRODUK[0], nama: 'Indomie Rasa Cokelat', nomorIzinEdar: 'MD 2' }];
+  assert.equal(await cekRegistrasiBpom(new CekBpomTiruan(), 'oke makasih kak', { kandidat }), null);
+  const pilih = await cekRegistrasiBpom(new CekBpomTiruan(), 'yang coklat', { kandidat });
+  assert.equal(pilih.produk.produk.nomorIzinEdar, 'MD 2');
 });
