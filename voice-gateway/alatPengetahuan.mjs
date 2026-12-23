@@ -92,18 +92,12 @@ export function pesanBasisPengetahuan(kutipan) {
 Susun jawaban hanya dari potongan di bawah dan jangan mengarang isi yang tidak ada di dalamnya. Potongan diurutkan dari yang paling cocok; pakai hanya potongan yang membahas hal yang ditanyakan dan abaikan sisanya.
 Jawab inti pertanyaan lebih dulu dalam satu sampai tiga kalimat lisan yang sederhana, tanpa membacakan nomor pasal, ayat, atau daftar panjang. Bila potongan hanya menjawab sebagian, sampaikan bagian yang ada saja tanpa menambah.
 Jangan menyimpulkan status atau nomor izin edar produk tertentu dari potongan ini; untuk itu tawarkan cek produk.
-Tutup isi jawaban dengan "Sumber: <rujukan>" memakai rujukan potongan yang dipakai, misalnya "Sumber: Peraturan BPOM Nomor 17 Tahun 2019.", lalu bila pertanyaan sudah terjawab baru kalimat: ${PESAN_TAWARAN_PENUTUP}
+Jangan menyebut sumber, nama, atau nomor peraturan, karena rujukannya sudah tampil di layar; sebutkan hanya bila penelepon menanyakan peraturannya. Bila pertanyaan sudah terjawab, tutup dengan kalimat: ${PESAN_TAWARAN_PENUTUP}
 Bila pertanyaan terakhir adalah pertanyaan edukasi yang tidak terjawab oleh potongan di bawah, jangan menjawab dari pengetahuan sendiri; jawab hanya dengan kalimat: ${PESAN_BUTUH_PETUGAS}
 ${aturan}
 
 ${isi}`;
 }
-
-/**
- * NFR-8, REQ-1.6: kalimat sumber yang diucapkan gateway setelah isi jawaban, format SRS Tabel B.2 Alternative Path 1
- * ("Sumber: Peraturan BPOM Nomor 17 Tahun 2019."). Rujukan sama dengan chip panel, tanpa duplikat. null bila tanpa kutipan.
- */
-export const kalimatSumber = (kutipan) => (kutipan.length ? `Sumber: ${[...new Set(kutipan.map((k) => k.label))].join(' dan ')}.` : null);
 
 /** Entri `sumber` untuk panel (chip), sama dengan rujukan yang disebut dalam jawaban. */
 export const sumberUntukPanel = (kutipan) => {

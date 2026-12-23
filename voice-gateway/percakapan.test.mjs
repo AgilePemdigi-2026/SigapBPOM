@@ -243,26 +243,13 @@ test('jawaban baku butuh petugas atau di luar topik setelah kalimat isi tetap di
   assert.equal(luar.susunan.khusus, 'di_luar_topik');
 });
 
-test('nfr_8 req_1_6 kalimat Sumber dari AI dilewati dan gateway menutup isi dengan sumber baku', () => {
+test('nfr_8 req_1_6 kalimat Sumber dari AI menutup isi dan tidak diucapkan', () => {
   const isi = 'Suplemen kesehatan wajib memiliki izin edar BPOM sebelum diedarkan.';
   // Rujukan bergaya "No." terpecah di singkatannya; sisa kalimat Sumber tidak boleh terucap sebagai isi.
   const { diucapkan, susunan } = alirkan(`${isi} Sumber: Peraturan BPOM No. 17 Tahun 2019. ${PESAN_TAWARAN_PENUTUP}`);
   assert.deepEqual(diucapkan, [isi]);
-  assert.ok(susunan.tawaran);
-  const sumber = 'Sumber: Peraturan BPOM Nomor 17 Tahun 2019.';
-  assert.equal(susunan.lengkapiSumber(sumber), sumber);
-  // SRS Tabel B.2 Alternative Path 1.
-  assert.equal(susunan.teks, `${isi} ${sumber} ${PESAN_TAWARAN_PENUTUP}`);
+  assert.equal(susunan.teks, `${isi} ${PESAN_TAWARAN_PENUTUP}`);
   assert.deepEqual(alirkan(`${isi} Sumber: Peraturan BPOM No. 17 Tahun 2019.`).diucapkan, [isi]);
-});
-
-test('nfr_8 sumber tidak ditambahkan pada jawaban baku, jawaban cekbpom, atau jawaban kosong', () => {
-  const sumber = 'Sumber: Peraturan BPOM Nomor 17 Tahun 2019.';
-  assert.equal(alirkan('Suplemen kesehatan wajib memiliki izin edar BPOM sebelum diedarkan.').susunan.lengkapiSumber(null), null);
-  assert.equal(alirkan(PESAN_BUTUH_PETUGAS).susunan.lengkapiSumber(sumber), null);
-  assert.equal(alirkan(PESAN_DI_LUAR_TOPIK).susunan.lengkapiSumber(sumber), null);
-  assert.equal(new SusunanJawaban(PESAN_BUTUH_PETUGAS).lengkapiSumber(sumber), null);
-  assert.equal(alirkan('Nomor izin edar bisa diperiksa langsung di cekbpom.pom.go.id ya.').susunan.lengkapiSumber(sumber), null);
 });
 
 /** Stream AI tiruan yang mencatat berapa potongan sudah dibaca dan apakah stream sudah ditutup. */

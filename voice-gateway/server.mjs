@@ -13,7 +13,7 @@ import { CekBpom, labelKueri, tabelCek } from './cekbpom.mjs';
 import { NAMA_TOOL as TOOL_CEK_REGISTRASI, PESAN_NAMA_TIDAK_JELAS, PESAN_TIDAK_DITEMUKAN, cekDenganTulisUlang } from './alatCekRegistrasi.mjs';
 import { PenulisUlangHermes } from './tulisUlang.mjs';
 import {
-  NAMA_TOOL as TOOL_PENGETAHUAN, PencariPengetahuanSupabase, cariBasisPengetahuan, kalimatSumber, pesanBasisPengetahuan, sumberUntukPanel,
+  NAMA_TOOL as TOOL_PENGETAHUAN, PencariPengetahuanSupabase, cariBasisPengetahuan, pesanBasisPengetahuan, sumberUntukPanel,
 } from './alatPengetahuan.mjs';
 import {
   BatasTiketTercapai, PercakapanDitolak, PESAN_MINTA_KRONOLOGI, PESAN_MINTA_NAMA_PELAPOR, PESAN_MINTA_NAMA_PRODUK, PengaduanController, SUARA_PENGADUAN,
@@ -721,15 +721,7 @@ async function giliran(req, res, url) {
       } else if (!susunan.isi.length) {
         jawaban = 'Maaf, saya belum bisa menjawab. Silakan ulangi pertanyaan Anda.';
         ucapkan(jawaban, terbitkanTokenSuara(jawaban, ip));
-      } else {
-        // NFR-8: jawaban edukasi ditutup kalimat Sumber dari rujukan kutipan, sebelum tawaran penutup.
-        const sumberLisan = susunan.lengkapiSumber(kalimatSumber(kutipan));
-        if (sumberLisan) {
-          ucapkan(sumberLisan, terbitkanTokenSuara(sumberLisan, ip));
-          jawaban = susunan.teks;
-        }
-        if (susunan.tawaran) ucapkan(PESAN_TAWARAN_PENUTUP, '/voice/statis/tawaran-penutup');
-      }
+      } else if (susunan.tawaran) ucapkan(PESAN_TAWARAN_PENUTUP, '/voice/statis/tawaran-penutup');
       riwayat.tambah(id, 'assistant', jawaban);
       console.info(JSON.stringify({
         ev: 'giliran', stt_ms: tStt, kalimat1_ms: tKalimat1, total_ms: Date.now() - mulai, ucapan_kar: transkrip.length,
