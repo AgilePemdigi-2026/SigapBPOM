@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { alamatSttRealtime, bakukanUcapan, buatTokenSttRealtime } from './sttRealtime.mjs';
+import { alamatSttRealtime, bakukanUcapan, buatTokenSttRealtime, istilahStt } from './sttRealtime.mjs';
 
 test('req_1_2 token STT realtime diminta dengan kunci server dan dikembalikan apa adanya', async () => {
   const permintaan = [];
@@ -54,4 +54,12 @@ test('req_1_2 "pom", "bom", nama merek, dan "BPOM" yang sudah benar tidak ikut d
     'garam epom boleh diminum', 'garam epsom boleh diminum', 'lem epoksi aman nggak', 'cek produk Pom Pom Potato', 'tolong cek Pomade Gatsby', 'cek Bombay Sapphire', 'cek Bebong sari',
     'Badan POM itu apa', 'Balai POM di Cirebon', 'cekbpom.pom.go.id', 'emailnya halo@pom.go.id', 'apakah Indomie terdaftar di BPOM', 'vitamin B kompleks', 'permen Bom Bom ada izin nggak',
   ]) assert.equal(bakukanUcapan(teks), teks);
+});
+
+test('req_1_2 keyterms: istilah umum, kata khas kandidat dan saran per kata, tanpa nilai yang ditolak ElevenLabs', () => {
+  assert.deepEqual(istilahStt(undefined), ['BPOM', 'UHT', 'PIRT', 'MD', 'ML', 'NA', 'izin edar']);
+  const k = istilahStt({ kandidat: [{ nama: 'Wardah [Baru] Perfect Bright' }, { nama: 'Minuman Mengandung Susu, Malt dan Cokelat' }], saran: [{ label: 'Pantene' }] });
+  assert.ok(['Wardah', 'Perfect', 'Malt', 'Pantene'].every((x) => k.includes(x)));
+  assert.ok(!k.includes('Susu') && !k.includes('dan') && k.every((x) => !/[<>{}[\]\\]/.test(x)));
+  assert.deepEqual(new URL(alamatSttRealtime('t', { istilah: ['UHT', 'izin edar'] })).searchParams.getAll('keyterms'), ['UHT', 'izin edar']);
 });

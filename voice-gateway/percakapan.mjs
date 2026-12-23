@@ -489,6 +489,11 @@ export class RiwayatPanggilan {
     return this.sesi.get(id).cekRegistrasi;
   }
 
+  /** Seperti cekRegistrasi, tetapi tidak membuat sesi: dibaca sebelum STT, saat panggilan bisa saja belum punya riwayat. */
+  intipCekRegistrasi(id) {
+    return this.sesi.get(id)?.cekRegistrasi;
+  }
+
   aturCekRegistrasi(id, keadaan) {
     this.ambil(id);
     this.sesi.get(id).cekRegistrasi = keadaan;

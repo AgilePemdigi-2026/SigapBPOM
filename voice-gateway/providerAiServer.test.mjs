@@ -17,7 +17,7 @@ const sse = (content) => `data: ${JSON.stringify({ choices: [{ delta: { content 
 const dengar = (server) => new Promise((ok) => server.listen(0, '127.0.0.1', () => ok(server.address().port)));
 
 /** Hermes cloud, Hermes lokal, dan TTS tiruan dalam satu server. `lokal.mode` menentukan perilaku profil lokal. */
-const tiruan = { cloud: 0, lokal: 0, mode: '500' };
+const tiruan = { cloud: 0, lokal: 0, mode: '500', stt: { status: 200, teks: '', form: '' } };
 const stub = createServer((req, res) => {
   req.resume();
   if (req.url.startsWith('/cloud/')) {
@@ -34,6 +34,14 @@ const stub = createServer((req, res) => {
     // Putus di tengah: beberapa kalimat sudah terkirim, lalu koneksi diputus tanpa akhir aliran.
     res.write(KALIMAT.map(sse).join(''));
     setTimeout(() => res.destroy(), 100);
+    return undefined;
+  }
+  if (req.url === '/v1/speech-to-text') {
+    const potongan = [];
+    req.on('data', (p) => potongan.push(p)).on('end', () => {
+      tiruan.stt.form = Buffer.concat(potongan).toString('latin1');
+      res.writeHead(tiruan.stt.status, { 'content-type': 'application/json' }).end(JSON.stringify({ text: tiruan.stt.teks }));
+    });
     return undefined;
   }
   if (req.url.startsWith('/v1/text-to-speech/')) return res.writeHead(200, { 'content-type': 'audio/mpeg' }).end(Buffer.alloc(512));
@@ -174,4 +182,20 @@ test('nfr_6 server: pembakuan "BPOM" tidak mengalihkan pertanyaan tentang kondis
   const baris = await giliran(url, { id, teks: 'apakah ibu hamil ada bebom' });
   assert.equal(baris[0].transkrip, 'apakah ibu hamil ada BPOM');
   assert.equal(kalimat(baris)[0].suara, '/voice/statis/butuh-petugas');
+});
+
+test('req_1_2 server: rekaman PCM mode tahan ditranskrip dengan istilah layanan, dan kegagalan STT dibalas 502', async () => {
+  const url = await jalankanGateway();
+  const id = randomUUID();
+  await giliran(url, { id, pilih: 1 });
+  const unggah = () => fetch(`${url}/voice/giliran?id=${id}`, { method: 'POST', headers: { 'content-type': 'audio/pcm', origin: url }, body: Buffer.alloc(32000) });
+  Object.assign(tiruan.stt, { status: 200, teks: 'apakah ibu hamil ada bebom' });
+  const baris = (await (await unggah()).text()).trim().split('\n').map((b) => JSON.parse(b));
+  assert.equal(baris[0].transkrip, 'apakah ibu hamil ada BPOM');
+  for (const [nama, nilai] of [['model_id', 'scribe_v3'], ['file_format', 'pcm_s16le_16'], ['keyterms', 'UHT'], ['keyterms', 'izin edar']]) {
+    assert.ok(tiruan.stt.form.includes(`name="${nama}"\r\n\r\n${nilai}\r\n`), `${nama}=${nilai}`);
+  }
+  // Panel mengirim teks live sebagai cadangan hanya bila giliran belum diproses (502).
+  tiruan.stt.status = 500;
+  assert.equal((await unggah()).status, 502);
 });

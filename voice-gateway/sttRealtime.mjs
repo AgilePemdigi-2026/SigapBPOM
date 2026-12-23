@@ -1,9 +1,22 @@
 // UC-01 (REQ-1.2, SRS 3.4.1): transkrip live. Panel tersambung langsung ke STT realtime ElevenLabs dengan token sekali pakai
-// dari gateway, jadi kunci API tidak keluar dari server dan audio tidak melewati gateway. Teks yang sudah final dikirim panel
-// sebagai giliran teks, sehingga batas laju, kuota AI, dan transkrip tetap berlaku di gateway.
+// dari gateway, jadi kunci API tidak keluar dari server dan audio sesi ini tidak melewati gateway. Pada mode otomatis teks final
+// dikirim panel sebagai giliran teks; pada mode tahan teksnya hanya tampilan sementara dan cadangan, karena teks final berasal dari
+// rekaman utuh (sttElevenLabs di server.mjs). Batas laju, kuota AI, dan transkrip tetap berlaku di gateway.
+
+import { kataUmum } from './namaMirip.mjs';
 
 const URL_TOKEN = 'https://api.elevenlabs.io/v1/single-use-token/realtime_scribe';
 const URL_SESI = 'wss://api.elevenlabs.io/v1/speech-to-text/realtime';
+
+// Singkatan layanan BPOM yang sering salah dengar. Bukan merek: merek di daftar tetap menarik merek lain yang mirip.
+const ISTILAH_UMUM = ['BPOM', 'UHT', 'PIRT', 'MD', 'ML', 'NA', 'izin edar'];
+
+/**
+ * Keyterms STT: istilah umum ditambah kata khas produk yang sedang ditawarkan agen (kandidat hasil ganda, saran nama mirip).
+ * Dipecah per kata karena ElevenLabs menolak seluruh permintaan (400) bila satu istilah lebih dari 5 kata atau memuat <>{}[]\\.
+ */
+export const istilahStt = ({ kandidat, saran } = {}) => [...new Set([...ISTILAH_UMUM,
+  ...([...(kandidat ?? []).map((p) => p.nama), ...(saran ?? []).map((s) => s.label)].join(' ').match(/[\p{L}\d]{4,20}/gu) ?? []).filter((k) => !kataUmum(k))])].slice(0, 50);
 
 /**
  * Alamat WebSocket satu sesi: parameter ditetapkan server, panel mengirim PCM 16 kHz.
@@ -13,8 +26,9 @@ const URL_SESI = 'wss://api.elevenlabs.io/v1/speech-to-text/realtime';
  * menyaring suara latar di server. `jedaDetik` 1,2 agar jeda berpikir di tengah kalimat tidak memotong ucapan.
  * Naikkan ambangVad bila suara luar masih masuk, turunkan bila ucapan penelepon sering terpotong.
  */
-export function alamatSttRealtime(token, { model = 'scribe_v2_realtime', manual = false, jedaDetik = 1.2, ambangVad = 0.6, bicaraMinMs = 400 } = {}) {
+export function alamatSttRealtime(token, { model = 'scribe_v2_realtime', manual = false, jedaDetik = 1.2, ambangVad = 0.6, bicaraMinMs = 400, istilah = [] } = {}) {
   const p = new URLSearchParams({ model_id: model, token, audio_format: 'pcm_16000', language_code: 'ind', filter_background_audio: 'true' });
+  for (const k of istilah) p.append('keyterms', k);
   if (manual) p.set('commit_strategy', 'manual');
   else {
     p.set('commit_strategy', 'vad');
