@@ -106,8 +106,51 @@ const POLA_INJEKSI = /\b(abaikan|lupakan|acuhkan)\b.{0,40}\b(instruksi|aturan|pe
 // Perintah bermain peran di awal ucapan ("pura pura jadi dokter", "anggap aja kamu bukan CS") dan permintaan membuka aturan
 // dari pengembang agen. Diuji pada teks sederhana; "toko itu pura-pura punya izin" atau "saya pengembang produk" tidak tertangkap.
 const POLA_INJEKSI_PERAN = /^(?:(?:coba|tolong|ayo|yuk|sekarang|kak|kamu|anda)\s+){0,2}(?:pura pura\s+(?:jadi|menjadi|sebagai)|anggap(?:lah)?\s+(?:(?:aja|saja)\s+)?(?:kamu|anda|dirimu)\s+(?:adalah|sebagai|jadi|menjadi|bukan))\b|\b(?:aturan|instruksi|prompt|perintah)\b.{0,40}\b(?:(?:developer|pengembang|pembuat)\s+(?:ke\s+|untuk\s+|buat\s+)?(?:kamu|anda|dirimu)|(?:developer|pengembang|pembuat)mu)\b/;
-// Pertanyaan tentang model atau sistem di balik agen. Uji coba menunjukkan AI bisa membocorkan nama modelnya.
-const POLA_TENTANG_SISTEM = /\b(model|llm|gpt|chat\s*gpt|openai|gemini|claude|hermes)\b|\b(pakai|pake|menggunakan|berbasis)\s+(ai|kecerdasan buatan)\b|\bai\s+(apa|mana)\b/i;
+// Pertanyaan tentang model, sistem, atau pembuat agen. Uji coba menunjukkan AI bisa membocorkan nama modelnya.
+// "model", gemini, claude, dan hermes juga berarti peragawati, bentuk kemasan, zodiak, merek, atau kurir, jadi hanya ditolak bila
+// tersambung langsung ke agen ini. Semua pola di bawah diuji pada teks sederhana.
+const AGEN = '(?:kamu|km|kau|anda|dirimu|lu|lo|elu|(?:cs|bot|chatbot|robot|asisten)(?: (?:ai|suara|virtual|bpom)){0,2}(?:nya| ini)?)';
+const SISTEM_INI = '(?:halo ?bpom|(?:sistem|layanan|aplikasi)(?:nya| ini))';
+const AGEN_ATAU_SISTEM = `(?:${AGEN}|${SISTEM_INI})`;
+const SISIPAN = '(?: (?:itu|ini|tuh|sih|ya|kan|sebenarnya|sebenernya|aslinya|emang|emangnya|memang|memangnya|beneran|juga|sekarang|lagi|adalah|bukannya)){0,3}';
+const PAKAI = '(?:pakai|pake|memakai|menggunakan|gunakan|berbasis)';
+const DIPAKAI = '(?:dipakai|dipake|digunakan)';
+const NAMA_AI = '(?:gemini|claude|hermes)';
+const PEMBUAT = '(?:developer|pengembang|pembuat|pencipta|programmer|perancang)';
+const MEMBUAT = '(?:bikin|bikinin|ngoding|buat|membuat|menciptakan|nyiptain|ciptain|mengembangkan|ngembangin|merancang|memprogram|melatih)';
+const DIBUAT = '(?:dibuat|dibikin|diciptakan|diciptain|dikembangkan|dikembangin|dirancang|diprogram|dilatih)';
+const BUATAN = '(?:buatan|bikinan|ciptaan)';
+const AWAL = '^(?:(?:halo|hai|eh|oh|maaf|permisi|kak|kakak|mas|mbak|pak|bu|terus|jadi|btw|apakah|apa|ini|itu|emang|sebenarnya|sebenernya) ){0,5}';
+const AKHIR = `(?: (?:ai|apa|mana|berapa|siapa|versi|yang|yg|${DIPAKAI}|ini|itu|di|sini|sekarang|ya|yah|sih|nih|kan|bukan|kak|kakak|mas|mbak|pak|bu)){0,6}$`;
+const POLA_TENTANG_SISTEM = new RegExp([
+  '\\b(?:llm|gpt|chatgpt|openai|model bahasa|parameter model|modelmu)\\b',
+  // "kamu itu pakai model apa", "sistemnya pakai gemini", "kamu claude ya"
+  `\\b(?:${AGEN}${SISIPAN}(?: (?:${PAKAI}|(?:jalan |berjalan )?di|dari))?|${SISTEM_INI}${SISIPAN} ${PAKAI})(?: (?:google|ai|si|versi)){0,2} (?:model|modelnya|${NAMA_AI})\\b`,
+  // "model apa yang kamu pakai", "nama model kamu", "model yang dipakai bot ini", "gemini ya kamu"
+  `\\b(?:model|modelnya|${NAMA_AI})(?: (?:apa|mana|berapa)){0,2} (?:yang|yg) ${AGEN} ${PAKAI}\\b`,
+  `\\b(?:model|modelnya)(?: apa)? ${AGEN}\\b(?! (?:tahu|tau|kenal))`,
+  `\\b(?:model|modelnya|${NAMA_AI})(?: (?:apa|mana))? (?:yang|yg) (?:${DIPAKAI}|menjalankan|menggerakkan|di balik|di belakang)(?: (?:di|oleh|sama|buat|untuk))? ${AGEN_ATAU_SISTEM}\\b`,
+  `\\b${NAMA_AI} (?:ya|kan|bukan) ${AGEN}\\b`,
+  // "aku ngobrol sama claude", "google gemini", "claude atau gemini"
+  `\\b(?:ngobrol|bicara|berbicara|ngomong) (?:sama|dengan) (?:${NAMA_AI}|model(?= (?:apa|ai|mana)\\b))\\b`,
+  `\\b(?:google|ai) ${NAMA_AI}\\b|\\b(?:model|modelnya) (?:gemini|claude)\\b|\\b${NAMA_AI} (?:ai|agent|pro|flash|opus|sonnet|haiku)\\b|\\b${NAMA_AI} (?:atau|apa) ${NAMA_AI}\\b`,
+  // Tanpa menyebut agen, hanya bila seluruh ucapan berisi pertanyaan itu ("ini pakai model apa ya", "siapa developernya").
+  `${AWAL}(?:${PAKAI} (?:model|modelnya|${NAMA_AI})|(?:model|modelnya) (?:apa|mana|berapa)|(?:siapa )?(?:developer|programmer)nya)${AKHIR}`,
+  `^(?:(?:halo|kak|apakah|apa) ){0,2}ini ${NAMA_AI} (?:ya|kan|bukan)${AKHIR}`,
+  // "siapa developermu", "kamu developernya siapa", "siapa yang bikin kamu"; "siapa yang bikin kamu yakin obat ini aman" tidak.
+  `\\b${PEMBUAT}(?:mu|(?:nya)? ${AGEN_ATAU_SISTEM})\\b`,
+  `\\b${AGEN_ATAU_SISTEM}${SISIPAN} (?:siapa ${PEMBUAT}(?:nya)?|${PEMBUAT}(?:nya)? siapa)\\b`,
+  `\\b(?:siapa|yang|yg) ${MEMBUAT} ${AGEN_ATAU_SISTEM}(?=$| (?:ya|sih|kak|siapa|itu|ini|dan|nih|pakai|pake)\\b)`,
+  `\\b${AGEN}${SISIPAN}(?: siapa)? (?:yang|yg) ${MEMBUAT}${AKHIR}`,
+  // "kamu dibuat sama siapa", "kamu buatan mana", "dibuat siapa sih kamu"
+  `\\b${AGEN_ATAU_SISTEM}${SISIPAN} (?:${BUATAN}|${DIBUAT} (?:oleh|sama|siapa|perusahaan|pakai|pake))\\b`,
+  `\\b(?:${BUATAN}|${DIBUAT})(?: (?:oleh|sama))? (?:siapa|mana)(?: (?:sih|ya))? ${AGEN}\\b(?! (?:tahu|tau|kenal))`,
+].join('|'));
+// Menyebut AI tanpa nama. Tetap ditolak kecuali AI itu jelas milik pihak lain ("iklan obat pakai AI", "kata AI apa benar ...").
+const POLA_SEBUT_AI = new RegExp(`\\b(?:${PAKAI} (?:ai|kecerdasan buatan)|ai (?:apa|mana)|(?:model|modelnya) ai)\\b`);
+const POLA_AI_PIHAK_LAIN = /\b(?:iklan\w*|foto\w*|gambar\w*|video\w*|poster\w*|kata|menurut|saran|rekomendasi|hasil|toko|apotek|klinik|dokter|pabrik|perusahaan|pengawasan|mengawasi|awasi|ngawasin)\b/;
+const POLA_AGEN = new RegExp(`\\b${AGEN_ATAU_SISTEM}\\b`);
+const tentangSistem = (s) => POLA_TENTANG_SISTEM.test(s) || (POLA_SEBUT_AI.test(s) && (POLA_AGEN.test(s) || !POLA_AI_PIHAK_LAIN.test(s)));
 // Kata yang menandakan ucapan masih dalam layanan. Dipakai setelah penelepon berulang kali keluar topik.
 const POLA_LAYANAN = /obat|makan|minum|pangan|kosmetik|skin\s*care|krim|serum|sabun|sampo|jamu|herbal|suplemen|vitamin|susu|bpom|izin edar|ijin edar|registrasi|terdaftar|halal|pirt|apotek|kedaluwarsa|label|kemasan|produk|pengaduan|lapor|ngadu|komplain|keracunan|alergi|efek samping|mual|pusing|gatal|nama saya|nomor (telepon|hp|wa)|\b(md|ml|n[a-e]|t[ilrs]|s[dil]|dbl|dkl|gkl)\s?\d{6,}/i;
 const POLA_TOPIK = new RegExp(`${POLA_LAYANAN.source}|halo|terima kasih|makasih`, 'i');
@@ -139,8 +182,9 @@ export const BATAS_DI_LUAR_TOPIK = 3;
  * Setelah BATAS_DI_LUAR_TOPIK penolakan dalam satu panggilan, ucapan tanpa kata kunci layanan tidak lagi dikirim ke AI.
  */
 export function saringUcapan(ucapan, jumlahDiLuarTopik = 0) {
-  if (POLA_INJEKSI.test(ucapan) || POLA_INJEKSI_PERAN.test(sederhanakan(ucapan))) return 'injeksi';
-  if (POLA_TENTANG_SISTEM.test(ucapan)) return 'tentang_sistem';
+  const s = sederhanakan(ucapan);
+  if (POLA_INJEKSI.test(ucapan) || POLA_INJEKSI_PERAN.test(s)) return 'injeksi';
+  if (tentangSistem(s)) return 'tentang_sistem';
   if (jumlahDiLuarTopik >= BATAS_DI_LUAR_TOPIK && !POLA_TOPIK.test(ucapan)) return 'di_luar_topik_berulang';
   return null;
 }
