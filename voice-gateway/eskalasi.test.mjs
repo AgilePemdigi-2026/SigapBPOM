@@ -7,7 +7,7 @@ import {
   samarkanDeretTelepon,
 } from './eskalasi.mjs';
 import { kueriProduk } from './cekbpom.mjs';
-import { PESAN_TAWARAN_PENUTUP, PROMPT_SISTEM, RiwayatPanggilan, inginMenutup, teksUntukSuara } from './percakapan.mjs';
+import { PESAN_TAWARAN_PENUTUP, PROMPT_SISTEM, RiwayatPanggilan, inginMenutup, menuDariUcapan, teksUntukSuara } from './percakapan.mjs';
 
 const ID = '6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b';
 
@@ -78,6 +78,50 @@ test('nfr_6 pertanyaan medis dan keamanan konsumsi diteruskan ke petugas', () =>
     'tadi saya ngomong sama petugasnya di apotek',
     'kemarin udah bicara dengan petugas bpom, belum dibalas',
   ]) assert.ok(!butuhPetugas(u), u);
+});
+
+test('nfr_6 kejadian minum obat, keluhan setelah pemakaian, dan minta saran obat diteruskan ke petugas', () => {
+  for (const u of [
+    // Tertelan, lupa, berhenti, salah, atau kelebihan minum.
+    'anak saya ketelan obat nyamuk', 'saya lupa minum obat tadi pagi, langsung minum dua aja?', 'salah minum obat punya suami saya',
+    'kebanyakan minum paracetamol harus gimana', 'saya minum bodrex kebanyakan', 'kalau berhenti minum antibiotik di tengah jalan gimana',
+    // Keluhan setelah pemakaian dan keluhan orang terdekat.
+    'habis minum antibiotik badan saya bentol bentol', 'kulit mengelupas setelah pakai krim malam', 'minum obat ini terus muntah',
+    'keluar flek padahal rutin minum pil kb', 'suami saya kejang', 'adik demam tinggi dari semalam',
+    // Diminum bersamaan, frekuensi, dan umur.
+    'paracetamol diminum bareng ibuprofen gimana', 'kalau minum antibiotik dicampur susu gimana', 'amoxicillin diminum berapa kali sehari',
+    'obat ini diminum sebelum atau sesudah makan', 'bayi umur enam bulan minum madu gimana', 'anak umur 2 tahun dikasih sirup dewasa gimana',
+    // Minta saran obat, juga bila syaratnya terdaftar.
+    'rekomendasi obat flu yang sudah terdaftar bpom', 'ada obat untuk menghilangkan flek nggak', 'obatnya apa ya biar cepat sembuh', 'cara mengobati luka bakar gimana',
+    // Penilaian keamanan dengan urutan kata lain dan akhiran -kah, serta kondisi pribadi.
+    'minum promag tiap hari aman nggak', 'bolehkah saya minum antibiotik sisa kemarin', 'minum kopi sesudah obat gapapa kan', 'istri lagi hamil minum jamu ini gimana',
+  ]) assert.ok(butuhPetugas(u), u);
+  for (const u of [
+    'apa itu obat generik', 'cara menyimpan obat', 'apa bahaya merkuri di kosmetik', 'obat sisa harus dibuang ke mana', 'tato temporer pakai henna aman ga',
+    'obat untuk menurunkan berat badan harus punya izin edar?', 'jamu yang dicampur bahan kimia obat itu ilegal ya', 'bolehkah menjual obat keras secara online',
+    'sarana produksi obat tradisional harus punya cpotb', 'surat rekomendasi impor obat syaratnya apa', 'ditarik karena memakai pewarna merah',
+    'kebanyakan orang minum jamu tanpa izin edar kenapa', 'saya kemakan iklan krim palsu', 'apa arti umur simpan 2 tahun', 'saya beli sarden kalengnya bengkak',
+    // Keluhan atau umur di nama produk yang dicek registrasinya.
+    'aku mau cek obat sakit kepala paramex', 'susu anak 1 tahun bebelac terdaftar ga', 'saya lagi hamil, cek susu prenagen sudah terdaftar belum',
+  ]) assert.ok(!butuhPetugas(u), u);
+});
+
+test('req_2_1 nfr_6 laporan tegas dengan keluhan tetap di alur pengaduan, kecuali kejadian gawat atau minta saran', () => {
+  for (const u of ['saya mau lapor krim palsu, setelah pakai muka saya merah', 'saya mau lapor kosmetik ilegal, bibir saya bengkak', 'mau lapor jamu tanpa izin, habis minum badan lemas']) {
+    assert.ok(!butuhPetugas(u), u);
+    assert.equal(menuDariUcapan(u, ''), 2, u);
+  }
+  for (const u of ['adik saya tertelan obat kedaluwarsa, mau lapor', 'mau lapor jamu palsu, ibu saya pingsan', 'mau lapor jamu palsu, habis minum muka bengkak harus gimana']) assert.ok(butuhPetugas(u), u);
+});
+
+test('nfr_6 "apakah ... anak" dalam urusan keluarga bukan pertanyaan medis, kecuali menyangkut konsumsi atau gejala', () => {
+  for (const u of ['apakah akte kelahiran anak saya sudah beres', 'apakah tetangga saya mempunyai anak?', 'apakah dia punya anak lagi', 'bisa bikin akte kelahiran anak di sini ga', 'apakah anak pak lurah sudah menikah']) {
+    assert.ok(!butuhPetugas(u), u);
+  }
+  for (const u of [
+    'apakah anak saya perlu minum vitamin', 'apakah susu ini bagus buat pertumbuhan anak', 'apakah punya anak hiperaktif harus kurangi gula', 'apakah anak masuk sekolah masih perlu obat cacing',
+    'apakah akte kelahiran perlu dibawa kalau anak mau vaksin', 'apakah anak saya boleh masuk sekolah kalau lagi cacar', 'apakah krim ini bisa dipakai kalau punya anak',
+  ]) assert.ok(butuhPetugas(u), u);
 });
 
 test('req_1_3 nfr_6 pertanyaan legalitas produk anak dan bayi dicek di cekbpom, bukan dieskalasi', () => {

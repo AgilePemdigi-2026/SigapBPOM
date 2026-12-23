@@ -11,20 +11,83 @@ export const pesanTiketEskalasi = (nomorTiket) => `Nomor tiket Anda ${nomorTiket
 
 const sederhanakan = (s) => String(s ?? '').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
 
-const KONDISI = 'hamil|menyusui|bayi|balita|anak|lansia|penderita|darah tinggi|diabetes|maag|asma|jantung|ginjal';
+const KONDISI_BADAN = 'hamil|menyusui|lansia|penderita|darah tinggi|diabetes|maag|asma|jantung|ginjal';
+const KONDISI = `${KONDISI_BADAN}|bayi|balita|anak`;
+const OBAT = 'obat|pil|kapsul|tablet|sirup|antibiotik|vitamin|suplemen|jamu|salep';
+const MINUM = '(?:(?:di|me)?minum(?:in)?|(?:di|meng|me)?konsumsi|mengonsumsi|(?:di)?telan|(?:di)?suntik)(?:nya)?';
+const PAKAI = `(?:${MINUM}|(?:di)?makan|(?:di)?pakai|memakai|(?:di)?pake|pemakaian|(?:di)?oles(?:in|kan)?|(?:di|meng)gunakan|penggunaan)`;
+const ORANG = '(?:saya|aku|gue|gw|anak|bayi|balita|adik|adek|kakak|suami|istri|ibu|mama|bapak|ayah|papa|nenek|kakek|keponakan)(?:ku|nya)?';
+const GAWAT = '(?:sesak|kejang|pingsan|berdarah|pe[nr]darahan)';
+// Keluhan yang bukan kegunaan lazim di nama produk, jadi cukup disebut bersama orangnya.
+const GEJALA = '(?:sakit|demam|pusing|mual|muntah|diare|mencret|nyeri|lemas|lemes|mimisan|bengkak|benjolan|keputihan|kesemutan|bentol|biduran)';
+// Keluhan yang baru berarti medis bila muncul sesudah memakai sesuatu ("krim jerawat" saja bukan keluhan).
+const REAKSI = `(?:${GAWAT}|${GEJALA}|panas|perih|gatal|gatel|ruam|batuk|(?<!warna )merah|kemerahan|kering|mengelupas|ngelupas|melepuh|iritasi|bruntusan|breakout|jerawat(?:an)?|bintik|berdebar|deg degan|gemetar|(?:me)?ngantuk|flek|haid|mens(?:truasi)?)`;
+const UMUR = '(?:\\d+|satu|dua|tiga|empat|lima|enam|tujuh|delapan|sembilan|sepuluh|sebelas)(?: (?:belas|puluh|setengah))? ?(?:tahun|thn|th|bulan|bln|minggu|hari)';
+const BERUMUR = `(?:umur|usia|anak|bayi|balita)(?:nya)?\\b(?! (?:simpan|produk|izin)).{0,20}\\b${UMUR}`;
+const BERI = '(?:dikasih|dikasi|(?<!terima )kasih|diberi)';
+const GAPAPA = '(?:gapapa|gpp|(?:ga|gak|nggak|ngga|enggak|tidak|tak) (?:papa|apa apa|kenapa kenapa|kenapa napa))';
+
+// Orang dengan keluhan, kecuali keluhannya kegunaan produk ("obat sakit kepala X") atau kemasan ("kalengnya bengkak").
+const polaOrang = (gejala) => new RegExp(`\\b${ORANG}\\s+(?:\\S+\\s+){0,6}?(?<!\\b(?:obat|sirup|salep|krim|pereda|penurun|anti|untuk|buat|kaleng|kalengnya|kemasan|kemasannya)\\s)${gejala}\\b`);
+
 // Nasihat medis, dosis, dan penilaian keamanan konsumsi untuk kondisi tertentu butuh penilaian petugas (NFR-6).
 const POLA_MEDIS = [
-  new RegExp(`\\b(aman|bahaya|berbahaya|boleh|bisa|cocok|sesuai)\\b.*\\b(${KONDISI})\\b`),
-  // "... untuk ibu hamil", "bagi penderita diabetes": kondisi sebagai sasaran pemakaian tetap medis walau ada kata registrasi.
-  new RegExp(`\\b(untuk|bagi|buat)\\b( ibu| orang| pasien)? (${KONDISI})\\b`),
-  /\b(aman|boleh|bahaya|berbahaya)\b.*\b(diminum|dikonsumsi|dimakan|dipakai|digunakan|minum|konsumsi)\b/,
+  /\b(aman|boleh|bahaya|berbahaya)(kah)?\b.*\b(diminum|dikonsumsi|dimakan|dipakai|digunakan|minum|konsumsi)\b/,
   /\b(dosis|takaran|aturan minum|efek samping|overdosis|interaksi obat|alergi|keracunan|diagnosis)\b/,
-  /\bobat (apa|yang cocok|yang bagus|yang ampuh)\b/,
+  /\bobat (apa|(yang|yg) (cocok|bagus|ampuh))\b/,
   /\b(saya|anak saya|ibu saya|bapak saya|suami saya|istri saya)\b.*\b(sakit|demam|batuk|pilek|pusing|mual|muntah|diare|gatal|ruam|sesak|nyeri)\b/,
+  // "minum promag tiap hari aman nggak": penilaian keamanan setelah kata konsumsi. "Pakai" saja tidak dihitung agar pertanyaan
+  // umum yang ada di korpus ("tato temporer pakai henna aman ga") tetap dijawab dari sana.
+  new RegExp(`\\b(?:${MINUM}|dimakan|dipakai|digunakan)\\b.*\\b(?:(?:aman|boleh|bahaya|berbahaya)(?:kah| (?:ga|gak|gk|nggak|ngga|enggak|engga|tidak))|${GAPAPA})\\b`),
+  new RegExp(`\\b${GAPAPA}\\b.*\\b${MINUM}\\b`),
+  // Tertelan, serta lupa, berhenti, salah, atau kelebihan minum. "Kemakan iklan" kiasan.
+  /\b(?:(?:ter|ke)(?:telan|minum|makan)|ketelen)\b(?! (?:iklan|promo|hoaks|hoax|berita|omongan|janji|usia))/,
+  new RegExp(`\\b(?:lupa|telat|terlambat|berhenti|stop|salah|kelebihan|keseringan|terlalu (?:banyak|sering)|kebanyakan(?! (?:orang|masyarakat|warga)))\\s+(?:\\S+\\s+)?${MINUM}\\b`),
+  new RegExp(`\\b${MINUM}\\b.*\\b(?:kebanyakan|kelebihan|keseringan)\\b`),
+  // Diminum bersamaan, frekuensi, dan waktu minum. Campuran bahan terlarang adalah soal produk, bukan cara minum.
+  new RegExp(`\\b${MINUM}\\b.*\\b(?:bareng|barengan|bersamaan|berbarengan|sekaligus|(?:di)?campur(?! (?:dengan |sama )?(?:bahan|bko|boraks|formalin|pewarna))|berapa kali|kali sehari|(?:sebelum|sesudah|setelah) makan)\\b`),
+  new RegExp(`\\b(?:bareng|barengan|bersamaan|berapa kali)\\b.*\\b${MINUM}\\b`),
+  // Pemberian menurut umur ("umur 2 tahun dikasih ..."). Tanpa kata pemberian bisa nama produk ("susu anak 1 tahun X").
+  new RegExp(`\\b${BERUMUR}\\b.*\\b(?:${BERI}|${PAKAI})\\b`),
+  new RegExp(`\\b(?:${BERI}|${PAKAI})\\b.*\\b${BERUMUR}\\b`),
+  /\b(?:dikasih|dikasi|diberi|minum|diobati) apa\b/,
+  // Minta obat atau cara mengobati, juga bila syaratnya terdaftar ("rekomendasi obat flu yang sudah BPOM").
+  new RegExp(`\\b(?:rekomen(?:dasi)?(?:in|kan|nya)?|(?:di)?saran(?:in|kan)?)\\s+(?:(?:dong|merek|merk|jenis|nama|beberapa)\\s+)?(?:${OBAT})\\b`),
+  /\b(?:obatnya apa|apa obatnya)\b(?! (?:sudah|udah|belum|ada|asli|palsu|itu|ini))/,
+  /\bcara (?:mengobati|ngobatin|menyembuhkan|nyembuhin|meredakan|ngeredain)\b/,
+  polaOrang(GAWAT),
 ];
 
+// Keluhan, termasuk setelah memakai produk. Laporan yang tegas tanpa pertanyaan tetap di alur pengaduan (REQ-2.1).
+const POLA_KELUHAN = [
+  polaOrang(GEJALA),
+  new RegExp(`\\b${PAKAI}\\b.*\\b(?:terus|langsung|malah|jadi|menjadi|bikin|kok)\\s+(?:\\S+\\s+){0,2}?${REAKSI}\\b`),
+  new RegExp(`\\b(?:setelah|sesudah|sehabis|habis|abis|sejak|semenjak|gara gara|akibat|karena|padahal)\\s+(?:\\S+\\s+){0,3}?${PAKAI}\\b.*\\b${REAKSI}\\b`),
+  new RegExp(`\\b${REAKSI}\\b.*\\b(?:setelah|sesudah|sehabis|habis|abis|sejak|semenjak|gara gara|akibat|karena|padahal)\\s+(?:\\S+\\s+){0,3}?${PAKAI}\\b`),
+];
+const POLA_LAPOR_TEGAS = /\b(?:mau|ingin|pengen|pingin|hendak)\s+(?:\S+\s+)?(?:(?:me|nge)?lapor(?:kan|in)?|(?:meng|ng)adu(?:kan|in)?|pengaduan|komplain)\b/;
+const POLA_TANYA_SARAN = /\b(?:apa|apakah|gimana|bagaimana|kenapa|boleh|bahaya)\b/;
+
+// Mencari obat untuk suatu tujuan, pengaruh obat, dan kondisi pribadi. Kata registrasi atau iklan menandakan pertanyaan aturan
+// ("obat untuk menurunkan berat badan harus punya izin edar?").
+const POLA_PRIBADI = [
+  new RegExp(`\\b(?:ada|adakah|minta|cari|butuh|perlu|tanya)\\s+(?!info|resep)(?:\\S+\\s+)?(?:${OBAT})\\b.*\\b(?:untuk|buat|biar|supaya)\\b`),
+  new RegExp(`\\b(?:${OBAT})\\b.*\\b(?:ngaruh|berpengaruh|pengaruhnya|ketergantungan|kecanduan)\\b`),
+  new RegExp(`\\b(?:saya|aku|gue|gw|istri|suami|anak)\\s+(?:\\S+\\s+){0,3}?(?:hamil|menyusui|mengidap|menderita|didiagnos[ai]s?|punya (?:riwayat|penyakit|keluhan|${KONDISI_BADAN}))\\b`),
+];
+const POLA_ATURAN = /\b(?:terdaftar|daftar|pendaftaran|izin|ijin|izinnya|registrasi|bpom|legal|ilegal|resmi|cek|edar|iklan|klaim|palsu|syarat|impor|ekspor)\b/;
+
+// Kondisi pemakai sebagai sasaran penilaian. "... untuk ibu hamil", "bagi penderita diabetes" tetap medis walau ada kata registrasi.
+const POLA_KONDISI = [
+  new RegExp(`\\b(aman|bahaya|berbahaya|boleh|bisa|cocok|sesuai)\\b.*\\b(${KONDISI})\\b`),
+  new RegExp(`\\b(untuk|bagi|buat)\\b( ibu| orang| pasien)? (${KONDISI})\\b`),
+];
 // "Apakah ..." tentang kondisi tertentu juga medis, kecuali pertanyaan registrasi produk yang namanya memuat anak atau bayi.
 const POLA_TANYA_KONDISI = new RegExp(`\\bapakah\\b.*\\b(${KONDISI})\\b`);
+// "Anak" dalam urusan keluarga atau administrasi bukan kondisi pemakai ("akte kelahiran anak saya"), selama tidak ada tanda
+// kesehatan, konsumsi, atau produk. Kondisi lain ("hamil", "asma") selalu medis.
+const POLA_URUSAN_KELUARGA = /\b(?:akt[ae]|kartu (?:keluarga|identitas)|ktp|paspor|ijazah|(?:daftar|masuk|pindah|biaya) sekolah|libur|warisan|hak asuh|menikah|anak (?:perusahaan|cabang|buah))\b|\b(?:punya|mempunyai|memiliki) (?:\S+ )?anak(?: (?:ga|gak|nggak|tidak|belum|ya|sih|lagi|kandung|angkat))*$/;
+const POLA_TANDA_KESEHATAN = new RegExp(`\\b(?:${KONDISI_BADAN}|${OBAT}|${PAKAI}|${REAKSI}|aman|bahaya|berbahaya|cocok|jajan\\w*|makanan|minuman|susu|produk|krim|bedak|kosmetik|vaksin\\w*|imunisasi|sehat|kesehatan|penyakit|sembuh|cacar|campak|flu|pilek|stunting|gizi|gula|rokok|vape|alkohol|dokter|dirawat)\\b`);
 
 // Penelepon meminta dilayani manusia ("mau ngomong sama petugas aja", "sambungkan saya ke petugasnya"). Kata kerja harus
 // langsung diikuti petugas, paling jauh tiga kata sambung atau kata ganti, agar "minta cek milo, kata petugas toko" tidak ikut
@@ -35,7 +98,12 @@ const POLA_MINTA_PETUGAS = /(?<!\b(?:sudah|udah|tadi|pernah|habis|abis|kemarin)\
 export const butuhPetugas = (ucapan) => {
   const s = sederhanakan(ucapan);
   // REQ-1.3: "Apakah Paracetamol Sirup Anak sudah terdaftar?" dicek di cekbpom; niat registrasi memakai pendeteksi jalur cek.
-  return POLA_MEDIS.some((p) => p.test(s)) || POLA_MINTA_PETUGAS.test(s) || (POLA_TANYA_KONDISI.test(s) && !kueriProduk(ucapan));
+  const cocok = (daftar) => daftar.some((p) => p.test(s));
+  return cocok(POLA_MEDIS) || POLA_MINTA_PETUGAS.test(s)
+    || (cocok(POLA_KELUHAN) && (!POLA_LAPOR_TEGAS.test(s) || POLA_TANYA_SARAN.test(s)))
+    || (cocok(POLA_PRIBADI) && !POLA_ATURAN.test(s))
+    || ((cocok(POLA_KONDISI) || (POLA_TANYA_KONDISI.test(s) && !kueriProduk(ucapan)))
+      && !(POLA_URUSAN_KELUARGA.test(s) && !POLA_TANDA_KESEHATAN.test(s)));
 };
 
 // "lapan" lazim diucapkan untuk delapan. Belasan dan puluhan ("tiga belas", "dua puluh satu") juga lazim saat menyebut nomor.
