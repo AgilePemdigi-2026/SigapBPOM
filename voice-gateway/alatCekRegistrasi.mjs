@@ -67,7 +67,8 @@ export const PESAN_BATAS_ULANG_NAMA = `Hasil tool ${NAMA_TOOL}: nama produk suda
 /** REQ-1.5: nomor kandidat yang dipilih penelepon ("nomor dua", "yang ketiga", "2"), atau null. */
 export function nomorPilihan(ucapan, jumlah) {
   const kata = String(ucapan ?? '').toLowerCase().replace(/[^a-z0-9\s]+/g, ' ').split(/\s+/).filter(Boolean);
-  if (!kata.length || kata.length > KATA_PILIHAN_MAKS) return null;
+  // "Oke, yang nomor dua aja deh kak" panjang karena kata pengisi; isinya tetap satu angka.
+  if (!kata.length || (kata.length > KATA_PILIHAN_MAKS && kata.filter((k) => !kataIsi(k) && !/^(oke|ok|iya|saja|pilih)$/.test(k)).length > 1)) return null;
   const nomor = kata.map((k) => ANGKA_PILIHAN[k] ?? (/^[1-9]$/.test(k) ? Number(k) : 0)).find((n) => n > 0);
   return nomor && nomor <= jumlah ? nomor : null;
 }

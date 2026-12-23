@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  DEFINISI_TOOL, NAMA_TOOL, PencariPengetahuanSupabase, cariBasisPengetahuan, kalimatSumber, pesanBasisPengetahuan, sumberUntukPanel,
+  DEFINISI_TOOL, NAMA_TOOL, PencariPengetahuanSupabase, cariBasisPengetahuan, pesanBasisPengetahuan, sumberUntukPanel,
 } from './alatPengetahuan.mjs';
 import { PESAN_BUTUH_PETUGAS } from './eskalasi.mjs';
 import { PESAN_DI_LUAR_TOPIK, PESAN_TAWARAN_PENUTUP } from './percakapan.mjs';
@@ -86,12 +86,10 @@ test('t_f1_3_03 tanpa pencari dikonfigurasi dipakai korpus lokal; tanpa keduanya
   assert.deepEqual(await cariBasisPengetahuan({ pencari: null, korpus: null, pertanyaan: 'q' }), { mode: 'lokal', kutipan: [] });
 });
 
-test('t_f1_3_03 pesan agen meminta penutup Sumber, memuat rujukan, dan pesan baku di luar topik', () => {
+test('t_f1_3_03 pesan agen memuat rujukan, melarang menyebutnya di jawaban, dan pesan baku di luar topik', () => {
   const pesan = pesanBasisPengetahuan([{ judul: 'Label Pangan Olahan', label: 'Peraturan BPOM Nomor 26 Tahun 2021', sumber: '', teks: POTONGAN.teks }]);
-  assert.ok(pesan.includes('"Sumber: <rujukan>"'));
-  // Sumber ditutup lebih dulu, baru tawaran penutup dari prompt sistem, agar keduanya tidak bersaing.
+  assert.ok(pesan.includes('Jangan menyebut sumber, nama, atau nomor peraturan'));
   assert.ok(pesan.includes(PESAN_TAWARAN_PENUTUP));
-  assert.ok(pesan.indexOf('"Sumber: <rujukan>"') < pesan.indexOf(PESAN_TAWARAN_PENUTUP));
   assert.ok(pesan.includes('Rujukan: Peraturan BPOM Nomor 26 Tahun 2021'));
   assert.ok(pesan.includes(POTONGAN.teks));
   assert.ok(pesan.includes(PESAN_DI_LUAR_TOPIK));
@@ -116,17 +114,6 @@ test('req_1_7 nfr_8 hasil kosong korpus lokal juga masuk jalur eskalasi, tidak d
 test('req_1_7 kutipan yang tidak menjawab pertanyaan edukasi diarahkan ke pesan butuh petugas', () => {
   const pesan = pesanBasisPengetahuan([{ judul: 'Label Pangan Olahan', label: 'Peraturan BPOM Nomor 26 Tahun 2021', sumber: '', teks: POTONGAN.teks }]);
   assert.ok(pesan.includes(`tidak terjawab oleh potongan di bawah, jangan menjawab dari pengetahuan sendiri; jawab hanya dengan kalimat: ${PESAN_BUTUH_PETUGAS}`));
-  assert.ok(pesan.includes('"Sumber: <rujukan>"'));
-});
-
-test('nfr_8 kalimat sumber disusun dari rujukan kutipan tanpa duplikat, sama dengan chip panel', () => {
-  const k = (label) => ({ judul: 'J', label, sumber: '', teks: 't' });
-  assert.equal(kalimatSumber([k('Peraturan BPOM Nomor 17 Tahun 2019')]), 'Sumber: Peraturan BPOM Nomor 17 Tahun 2019.');
-  assert.equal(kalimatSumber([k('Peraturan BPOM Nomor 17 Tahun 2019'), k('Peraturan BPOM Nomor 17 Tahun 2019')]), 'Sumber: Peraturan BPOM Nomor 17 Tahun 2019.');
-  const dua = [k('Peraturan BPOM Nomor 17 Tahun 2019'), k('Peraturan BPOM Nomor 26 Tahun 2021')];
-  assert.equal(kalimatSumber(dua), 'Sumber: Peraturan BPOM Nomor 17 Tahun 2019 dan Peraturan BPOM Nomor 26 Tahun 2021.');
-  assert.equal(kalimatSumber(dua), `Sumber: ${sumberUntukPanel(dua).map((s) => s.peraturan).join(' dan ')}.`);
-  assert.equal(kalimatSumber([]), null);
 });
 
 test('t_f1_3_03 sumber untuk panel sama dengan rujukan materi yang dipakai', () => {

@@ -27,9 +27,18 @@ if (typeof registerProcessor === 'function') {
       this.sisa = new Float32Array(0);
       this.kumpulan = new Int16Array(SAMPEL_PER_KIRIM);
       this.isi = 0;
+      this.usai = false;
+      // Pesan apa pun dari panel: kirim sisa yang belum genap, lalu null sebagai tanda habis, dan hentikan prosesor.
+      this.port.onmessage = () => {
+        if (this.usai) return;
+        this.usai = true;
+        if (this.isi) this.port.postMessage(this.kumpulan.buffer.slice(0, this.isi * 2));
+        this.port.postMessage(null);
+      };
     }
 
     process([masuk]) {
+      if (this.usai) return false;
       const kanal = masuk[0];
       if (!kanal) return true;
       const gabung = new Float32Array(this.sisa.length + kanal.length);

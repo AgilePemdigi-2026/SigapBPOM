@@ -43,7 +43,7 @@ test('nfr_16 t_f5_4_01 penolakan masukan 400, 413, 415, 422 tidak menandai layan
 
 test('nfr_1 nfr_16 t_f5_4_01 server.mjs mengukur setiap panggilan Hermes, STT, dan TTS lalu melaporkannya di /voice/kesehatan', () => {
   const server = readFileSync(new URL('./server.mjs', import.meta.url), 'utf8');
-  assert.match(server, /kondisi\.ukur\('stt', \(\) => sttElevenLabs\(audio, tipe\)\)/);
+  assert.match(server, /kondisi\.ukur\('stt', \(\) => sttElevenLabs\(audio, tipe, /);
   assert.match(server, /kondisi\.ukur\('stt', \(\) => buatTokenSttRealtime\(ELEVENLABS_KEY\)\)/);
   assert.match(server, /function ttsElevenLabs\(teks\) \{\n {2}return kondisi\.ukur\('tts', /);
   assert.match(server, /throw Object\.assign\(new Error\(`stt \$\{r\.status\}`\), \{ status: r\.status \}\)/, 'status STT ikut dilempar');

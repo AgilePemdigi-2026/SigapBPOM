@@ -46,7 +46,7 @@ Pahami percakapan seperti petugas call center yang cermat:
 - Kutipan yang tidak membahas pertanyaan penelepon diabaikan. Jangan membacakan peraturan yang tidak nyambung, tetapi ikuti aturan pertanyaan yang tidak terjawab atau di luar cakupan di bawah.
 - Pemahaman konteks tidak pernah melonggarkan aturan wajib di bawah.
 Layanan 1, informasi produk: cek status registrasi produk dan jawab pertanyaan edukasi umum tentang obat, makanan, kosmetik, dan tugas BPOM hanya dari kutipan basis pengetahuan.
-Bila diberi kutipan peraturan BPOM, jawab dari isi kutipan dan sebutkan peraturannya secara singkat. Pertanyaan edukasi yang tidak terjawab oleh kutipan dijawab hanya dengan kalimat: ${PESAN_BUTUH_PETUGAS}
+Bila diberi kutipan peraturan BPOM, jawab dari isi kutipan tanpa menyebut nama atau nomor peraturannya, karena rujukannya sudah tampil di layar. Sebutkan hanya bila penelepon menanyakan peraturannya. Pertanyaan edukasi yang tidak terjawab oleh kutipan dijawab hanya dengan kalimat: ${PESAN_BUTUH_PETUGAS}
 Aturan wajib:
 - Status registrasi dan nomor izin edar hanya boleh disebut bila ada pesan sistem berjudul Hasil pencarian data registrasi BPOM, dan hanya data dari pesan itu. Tanpa pesan itu, JANGAN menyebut status atau nomor apa pun. Minta penelepon menyebutkan nama produk atau nomor izin edar di kemasan, atau sarankan memeriksa di cekbpom.pom.go.id.
 - Jangan memberi nasihat medis, dosis, diagnosis, atau penilaian aman tidaknya suatu produk untuk kondisi tertentu. Untuk pertanyaan seperti itu, jawab hanya dengan kalimat: ${PESAN_BUTUH_PETUGAS}
@@ -206,23 +206,12 @@ export class SusunanJawaban {
     if (ringkas.includes('diteruskan kepada petugas')
       || (ringkas.length >= 20 && sederhanakan(this.pesanButuhPetugas).startsWith(ringkas))) { this.khusus = 'butuh_petugas'; return null; }
     if (POLA_TAWARAN.test(ringkas)) { this.tawaran = true; return null; }
-    // Kalimat Sumber dari AI menutup isi jawaban dan tidak diucapkan; gateway mengucapkan Sumber baku dari rujukan kutipan (NFR-8).
+    // Kalimat Sumber dari AI menutup isi jawaban dan tidak diucapkan; rujukan tampil sebagai chip di panel (NFR-8, REQ-1.6).
     if (/^sumber\s*:/i.test(k)) { this.maks = this.isi.length; return null; }
     if (this.isi.length >= this.maks) return null;
     if (k.length > KALIMAT_MAKS_KAR) k = `${k.slice(0, KALIMAT_MAKS_KAR).replace(/\s+\S*$/, '')}…`;
     this.isi.push(k);
     return k;
-  }
-
-  /**
-   * NFR-8, REQ-1.6: tambahkan kalimat "Sumber: <rujukan>." setelah isi jawaban edukasi, sebelum tawaran penutup.
-   * Tidak ditambahkan pada jawaban baku, jawaban kosong, atau jawaban yang merujuk ke cekbpom. Mengembalikan kalimat yang
-   * harus diucapkan, atau null.
-   */
-  lengkapiSumber(kalimat) {
-    if (!kalimat || this.khusus || !this.isi.length || /cekbpom/i.test(this.teks)) return null;
-    this.isi.push(kalimat);
-    return kalimat;
   }
 
   /** Teks yang benar-benar diucapkan, untuk riwayat dan log. */
@@ -498,6 +487,11 @@ export class RiwayatPanggilan {
   cekRegistrasi(id) {
     this.ambil(id);
     return this.sesi.get(id).cekRegistrasi;
+  }
+
+  /** Seperti cekRegistrasi, tetapi tidak membuat sesi: dibaca sebelum STT, saat panggilan bisa saja belum punya riwayat. */
+  intipCekRegistrasi(id) {
+    return this.sesi.get(id)?.cekRegistrasi;
   }
 
   aturCekRegistrasi(id, keadaan) {

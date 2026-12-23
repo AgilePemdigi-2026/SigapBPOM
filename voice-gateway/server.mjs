@@ -13,7 +13,7 @@ import { CekBpom, labelKueri, tabelCek } from './cekbpom.mjs';
 import { NAMA_TOOL as TOOL_CEK_REGISTRASI, PESAN_NAMA_TIDAK_JELAS, PESAN_TIDAK_DITEMUKAN, cekDenganTulisUlang } from './alatCekRegistrasi.mjs';
 import { PenulisUlangHermes } from './tulisUlang.mjs';
 import {
-  NAMA_TOOL as TOOL_PENGETAHUAN, PencariPengetahuanSupabase, cariBasisPengetahuan, kalimatSumber, pesanBasisPengetahuan, sumberUntukPanel,
+  NAMA_TOOL as TOOL_PENGETAHUAN, PencariPengetahuanSupabase, cariBasisPengetahuan, pesanBasisPengetahuan, sumberUntukPanel,
 } from './alatPengetahuan.mjs';
 import {
   BatasTiketTercapai, PercakapanDitolak, PESAN_MINTA_KRONOLOGI, PESAN_MINTA_NAMA_PELAPOR, PESAN_MINTA_NAMA_PRODUK, PengaduanController, SUARA_PENGADUAN,
@@ -29,7 +29,7 @@ import { PelaporPanggilanSupabase, PelaporPanggilanTiruan, PemantauPanggilan, TA
 import { PencatatTranskrip, PengirimTranskripSupabase, PengirimTranskripTiruan } from './transkrip.mjs';
 import { PeringkasHermes, PeringkasPercakapan, PeringkasTiruan } from './ringkasan.mjs';
 import { kirimAudio } from './audio.mjs';
-import { alamatSttRealtime, buatTokenSttRealtime } from './sttRealtime.mjs';
+import { alamatSttRealtime, bakukanUcapan, buatTokenSttRealtime, istilahStt } from './sttRealtime.mjs';
 import { KondisiLayanan } from './kesehatan.mjs';
 import { buatCekOrigin, buatIpKlien } from './alamatKlien.mjs';
 import {
@@ -53,7 +53,7 @@ const ELEVENLABS_SUARA = env('ELEVENLABS_VOICE_ID', 'HnnPtoATgzx4ubChwm24');
 const ELEVENLABS_MODEL_TTS = env('ELEVENLABS_TTS_MODEL', 'eleven_v3_conversational');
 // Stabilitas v3 hanya menerima 0 (kreatif), 0.5 (natural), atau 1 (robust).
 const ELEVENLABS_STABILITAS = Number(env('ELEVENLABS_TTS_STABILITY', '0.5'));
-const ELEVENLABS_MODEL_STT = env('ELEVENLABS_STT_MODEL', 'scribe_v2');
+const ELEVENLABS_MODEL_STT = env('ELEVENLABS_STT_MODEL', 'scribe_v3');
 const HERMES_URL = env('HERMES_URL', 'http://host.docker.internal:8642');
 const HERMES_KEY = env('HERMES_API_KEY', '');
 const HERMES_MODEL = env('HERMES_MODEL', 'sigap-hermes');
@@ -130,7 +130,7 @@ const pembatasTiket = new PembatasTiket({
 const AUDIO_MAKS_BYTE = 4 * 1024 * 1024;
 const JSON_MAKS_BYTE = 16 * 1024;
 const TOKEN_SUARA_MS = 2 * 60 * 1000;
-const BATAS_WAKTU_STT_MS = 20_000;
+const BATAS_WAKTU_STT_MS = 8_000; // terukur paling lama 2,8 detik untuk ucapan 30 detik
 const BATAS_WAKTU_HERMES_MS = 60_000;
 const BATAS_WAKTU_TTS_MS = 30_000;
 
@@ -282,11 +282,13 @@ function terbitkanTokenSuara(teks, ip) {
   return `/voice/suara/${token}`;
 }
 
-async function sttElevenLabs(audio, tipe) {
+async function sttElevenLabs(audio, tipe, istilah) {
   const form = new FormData();
   form.append('model_id', ELEVENLABS_MODEL_STT);
   form.append('language_code', 'ind');
   form.append('tag_audio_events', 'false');
+  for (const k of istilah) form.append('keyterms', k);
+  if (tipe === 'audio/pcm') form.append('file_format', 'pcm_s16le_16'); // PCM 16 kHz mono dari worklet panel, tanpa header
   form.append('file', new Blob([audio], { type: tipe }), 'ucapan');
   const r = await fetch(`${ELEVENLABS_URL}/v1/speech-to-text`, {
     method: 'POST', headers: { 'xi-api-key': ELEVENLABS_KEY }, body: form, signal: AbortSignal.timeout(BATAS_WAKTU_STT_MS),
@@ -414,7 +416,8 @@ async function giliran(req, res, url) {
     }
 
     const mulai = Date.now();
-    const transkrip = ketik ?? await kondisi.ukur('stt', () => sttElevenLabs(audio, tipe));
+    const ucapanAsli = ketik ?? await kondisi.ukur('stt', () => sttElevenLabs(audio, tipe, istilahStt(riwayat.intipCekRegistrasi(id))));
+    const transkrip = bakukanUcapan(ucapanAsli);
     const tStt = Date.now() - mulai;
     // Penelepon sudah memutus panggilan: Hermes belum dipanggil, jadi cadangan token dikembalikan di finally luar.
     if (batal.signal.aborted) return;
@@ -480,7 +483,8 @@ async function giliran(req, res, url) {
         pertanyaanEskalasi = null;
         console.info(JSON.stringify({ ev: 'eskalasi', tahap: 'dibatalkan_pertanyaan_baru', stt_ms: tStt }));
       }
-      if (pertanyaanEskalasi !== null || (riwayat.layanan(id) !== 2 && butuhPetugas(transkrip))) {
+      // NFR-6: dinilai dari ucapan asli, agar pembakuan "BPOM" tidak mengalihkan pertanyaan medis ke cek produk.
+      if (pertanyaanEskalasi !== null || (riwayat.layanan(id) !== 2 && butuhPetugas(ucapanAsli))) {
         tulis({ jenis: 'transkrip', transkrip });
         let jawaban, suara, tiket = null, tahap;
         if (pertanyaanEskalasi === null) {
@@ -719,15 +723,7 @@ async function giliran(req, res, url) {
       } else if (!susunan.isi.length) {
         jawaban = 'Maaf, saya belum bisa menjawab. Silakan ulangi pertanyaan Anda.';
         ucapkan(jawaban, terbitkanTokenSuara(jawaban, ip));
-      } else {
-        // NFR-8: jawaban edukasi ditutup kalimat Sumber dari rujukan kutipan, sebelum tawaran penutup.
-        const sumberLisan = susunan.lengkapiSumber(kalimatSumber(kutipan));
-        if (sumberLisan) {
-          ucapkan(sumberLisan, terbitkanTokenSuara(sumberLisan, ip));
-          jawaban = susunan.teks;
-        }
-        if (susunan.tawaran) ucapkan(PESAN_TAWARAN_PENUTUP, '/voice/statis/tawaran-penutup');
-      }
+      } else if (susunan.tawaran) ucapkan(PESAN_TAWARAN_PENUTUP, '/voice/statis/tawaran-penutup');
       riwayat.tambah(id, 'assistant', jawaban);
       console.info(JSON.stringify({
         ev: 'giliran', stt_ms: tStt, kalimat1_ms: tKalimat1, total_ms: Date.now() - mulai, ucapan_kar: transkrip.length,
@@ -771,7 +767,7 @@ async function sesiSttRealtime(req, res) {
   if (!idPanggilanSah(body?.id)) throw new ErrorGateway(400, 'Permintaan tidak valid.');
   const token = await kondisi.ukur('stt', () => buatTokenSttRealtime(ELEVENLABS_KEY));
   // `tahan`: mode tahan untuk bicara, ucapan ditetapkan panel saat tombol dilepas.
-  return kirim(res, 200, 'success', 'OK', { url: alamatSttRealtime(token, { manual: body.tahan === true }) });
+  return kirim(res, 200, 'success', 'OK', { url: alamatSttRealtime(token, { manual: body.tahan === true, istilah: istilahStt(riwayat.intipCekRegistrasi(body.id)) }) });
 }
 
 async function suara(req, res, token) {
