@@ -114,6 +114,9 @@ test('req_1_5 nomor pilihan dikenali dari kata atau angka, di luar jumlah kandid
   assert.equal(nomorPilihan('nomor tiga', 2), null);
   assert.equal(nomorPilihan('saya punya dua anak yang demam', 3), null);
   assert.equal(nomorPilihan('Paracetamol sirup', 3), null);
+  // Kata pengisi tidak mengubah pilihan menjadi pencarian produk "dua".
+  assert.equal(nomorPilihan('oke, yang nomor dua aja deh kak', 3), 2);
+  assert.equal(nomorPilihan('apa bedanya nomor satu sama nomor dua', 3), null);
 });
 
 test('t_f1_2_03 hasil kosong: pesan baku tidak ditemukan tanpa AI dan tanpa status apa pun (NFR-7)', async () => {
