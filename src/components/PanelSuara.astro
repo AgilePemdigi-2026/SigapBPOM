@@ -37,7 +37,7 @@ const bars = [0.5, 0.9, 0.6, 1, 0.7, 0.4, 0.85, 0.55, 0.95, 0.5, 0.7, 0.45];
       <div class="ps-kontrol">
         <button type="button" class="ps-suara" data-suara role="switch" aria-checked="true" title="Matikan suara jawaban">
           <i class="icon-volume-2" data-suara-ikon aria-hidden="true"></i>
-          <span class="ps-suara-label">Suara jawaban</span>
+          <span class="ps-suara-label">{mode === 'mobile' ? 'Suara' : 'Suara jawaban'}</span>
           <span class="ps-suara-sw" aria-hidden="true"></span>
         </button>
         <button type="button" class="ps-suara" data-mic role="switch" aria-checked="true" title="Matikan mikrofon (M)">
@@ -97,11 +97,14 @@ const bars = [0.5, 0.9, 0.6, 1, 0.7, 0.4, 0.85, 0.55, 0.95, 0.5, 0.7, 0.45];
   const PESAN_MENU = 'Tekan 1 untuk informasi produk, tekan 2 untuk pengaduan.'; // REQ-1.1
   // Deteksi giliran bicara sederhana dari kekuatan sinyal mikrofon; ambangnya mengikuti bising ruangan (lib/ambangSuara).
   const JEDA_SELESAI_MS = 1_200;
-  // Mode tahan untuk bicara: tekanan lebih singkat dari ini dianggap tidak sengaja, dan transkrip final ditunggu paling lama
-  // sekian setelah tombol dilepas.
+  // Mode tahan untuk bicara: tekanan lebih singkat dari ini dianggap tidak sengaja, dan teks live ditunggu paling lama sekian
+  // setelah tombol dilepas. Teks live hanya cadangan: teks final berasal dari rekaman utuh yang diunggah.
   const TAHAN_MIN_MS = 300;
-  const TUNGGU_FINAL_MS = 4_000;
-  const UCAPAN_TAHAN_MAKS_MS = 60_000;
+  const TUNGGU_FINAL_MS = 1_000;
+  const UCAPAN_TAHAN_MAKS_MS = 30_000; // di bawah commit otomatis server STT (sekitar 36 detik)
+  // Tombol sering dilepas sebelum suku kata terakhir selesai, jadi audio masih diambil sebentar.
+  const EKOR_TAHAN_MS = 200;
+  const PESAN_TAK_TERDENGAR = 'Suara tidak terdengar. Silakan ulangi.';
   const UCAPAN_MAKS_MS = 15_000;
   const TUNGGU_MAKS_MS = 8_000;
   // Sesi STT realtime ditutup bila penelepon diam selama ini, karena setiap detik audio yang dikirim ditagih.
@@ -180,11 +183,13 @@ const bars = [0.5, 0.9, 0.6, 1, 0.7, 0.4, 0.85, 0.55, 0.95, 0.5, 0.7, 0.45];
       tr.innerHTML = msgs.map(render).join('');
       tr.scrollTop = tr.scrollHeight;
       $('[data-state]').textContent = ended ? 'BERAKHIR' : phase === 'connecting' ? 'MENYAMBUNGKAN' : !micAktif && mode === 'diam' ? 'MIKROFON MATI'
-        : !otomatis && mode === 'diam' && live && mic ? 'TAHAN UNTUK BICARA' : LABEL[mode];
+        : !otomatis && mode === 'diam' && live && mic ? 'SIAP' : LABEL[mode];
       tahanBtn.hidden = otomatis || ended;
-      tahanBtn.disabled = !live || !micAktif || !mic || mode === 'memproses';
+      // Ucapan yang baru dilepas masih menunggu teks final: tekanan baru akan membuangnya.
+      const menunggu = !otomatis && !ditahan && Boolean(stt || rekam);
+      tahanBtn.disabled = !live || !micAktif || !mic || mode === 'memproses' || menunggu;
       tahanBtn.classList.toggle('aktif', ditahan);
-      $('[data-tahan-label]').textContent = ditahan ? 'Lepas untuk mengirim' : 'Tahan untuk bicara';
+      $('[data-tahan-label]').textContent = ditahan ? 'Lepas untuk mengirim' : menunggu ? 'Memproses ucapan' : 'Tahan untuk bicara';
       root.classList.toggle('live', live);
       root.classList.toggle('ended', ended);
       $('[data-dur]').textContent = stamp();
@@ -314,7 +319,7 @@ const bars = [0.5, 0.9, 0.6, 1, 0.7, 0.4, 0.85, 0.55, 0.95, 0.5, 0.7, 0.45];
     }
 
     // Jawaban ucapan datang bertahap: kalimat jeda diputar segera, tiap kalimat jawaban diantrekan begitu tiba.
-    async function prosesAliran(r: Response, ketikan = false) {
+    async function prosesAliran(r: Response, ketikan = false, ucapan = false) {
       const sesi = sesiSuara;
       const pembaca = r.body!.getReader();
       const dekoder = new TextDecoder();
@@ -331,6 +336,11 @@ const bars = [0.5, 0.9, 0.6, 1, 0.7, 0.4, 0.85, 0.55, 0.95, 0.5, 0.7, 0.45];
           if (b.jenis === 'transkrip') {
             // Pesan yang diketik sudah tampil sebagai gelembung pengguna begitu dikirim.
             if (b.transkrip && !ketikan) push({ kind: 'user', text: b.transkrip });
+            // Teks transkrip live disamakan dengan ejaan yang dibakukan gateway ("epom" menjadi "BPOM").
+            const g = b.transkrip && ucapan ? msgs.findLast((m) => m.kind === 'user') : undefined;
+            if (g) { g.text = b.transkrip; g.live = false; paint(); }
+            // Rekaman mode tahan ternyata tanpa ucapan: teks live yang sempat tampil dibuang.
+            if (!b.transkrip && ucapan) { msgs = msgs.filter((m) => !m.live); say(PESAN_TAK_TERDENGAR); }
             if (b.jeda) { antrekan(`${GATEWAY}/statis/jeda`); push({ kind: 'processing', text: 'Menyiapkan jawaban' }); }
           } else if (b.jenis === 'kalimat') {
             if (jawaban) { jawaban.text = ganti ? b.teks : `${jawaban.text} ${b.teks}`; ganti = false; paint(); }
@@ -369,7 +379,8 @@ const bars = [0.5, 0.9, 0.6, 1, 0.7, 0.4, 0.85, 0.55, 0.95, 0.5, 0.7, 0.45];
       dengar();
     }
 
-    async function giliranSuara(rekaman: Blob) {
+    // `live`: mode tahan, gelembung teks live yang diganti teks dari rekaman (null bila teks live belum ada).
+    async function giliranSuara(rekaman: Blob, live?: Msg | null) {
       const sesi = sesiSuara;
       sibuk = true;
       setMode('memproses');
@@ -380,8 +391,14 @@ const bars = [0.5, 0.9, 0.6, 1, 0.7, 0.4, 0.85, 0.55, 0.95, 0.5, 0.7, 0.45];
         const r = await fetch(`${GATEWAY}/giliran?id=${idPanggilan}`, {
           method: 'POST', headers: { 'content-type': rekaman.type || 'audio/webm' }, body: rekaman, signal: batalGiliran.signal,
         });
-        await prosesAliran(await pastikanAliran(r));
+        // Transkripsi berkas gagal (502) sebelum giliran diproses: teks live dikirim sebagai giliran teks.
+        if (r.status === 502 && live) {
+          sibuk = false;
+          return await giliranKetik(live.text!.slice(0, 500), true);
+        }
+        await prosesAliran(await pastikanAliran(r), Boolean(live), live !== undefined);
       } catch (e) {
+        if (live) live.live = false;
         await tungguAntrean();
         // Giliran dihentikan oleh pick() atau end(), termasuk AbortError dari fetch: alur baru yang melanjutkan.
         if (sesi !== sesiSuara) return;
@@ -402,6 +419,7 @@ const bars = [0.5, 0.9, 0.6, 1, 0.7, 0.4, 0.85, 0.55, 0.95, 0.5, 0.7, 0.45];
     // `ucapan`: teks final dari transkrip live, gelembungnya sudah tampil dan tidak dikembalikan ke kolom ketik bila gagal.
     async function giliranKetik(teks: string, ucapan = false) {
       if (phase === 'ended' || phase === 'connecting' || sibuk) return;
+      const sesi = sesiSuara;
       sibuk = true;
       berhentiRekam();
       antrean = [];
@@ -414,10 +432,13 @@ const bars = [0.5, 0.9, 0.6, 1, 0.7, 0.4, 0.85, 0.55, 0.95, 0.5, 0.7, 0.45];
           const h = giliranTiruan.shift() ?? { transkrip: null, jawaban: null, suara: null };
           return await prosesHasil({ ...h, transkrip: null });
         }
-        const r = await fetch(`${GATEWAY}/giliran`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: idPanggilan, teks }) });
-        await prosesAliran(await pastikanAliran(r), true);
+        // Tanpa pembatalan, kalimat berikutnya diputar saat penelepon menyela dan ikut masuk mikrofon.
+        batalGiliran = new AbortController();
+        const r = await fetch(`${GATEWAY}/giliran`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: idPanggilan, teks }), signal: batalGiliran.signal });
+        await prosesAliran(await pastikanAliran(r), true, ucapan);
       } catch (e) {
         await tungguAntrean();
+        if (sesi !== sesiSuara) return;
         // Kembalikan pesan ke kolom agar bisa dikirim ulang tanpa mengetik lagi.
         if (!ucapan && !input.value) { input.value = teks; mengetik = true; }
         gagal(e);
@@ -457,7 +478,7 @@ const bars = [0.5, 0.9, 0.6, 1, 0.7, 0.4, 0.85, 0.55, 0.95, 0.5, 0.7, 0.45];
       if (otomatis || ditahan || !micAktif || !mic || !ctx || !analis || (phase !== 'menu' && phase !== 'flow')) return;
       if (mode === 'memproses') return;
       if (mode === 'berbicara') { hentikanSuara(); sibuk = false; }
-      if (sibuk) return;
+      if (sibuk || stt || rekam) return;
       ditahan = true;
       mulaiTahanSejak = Date.now();
       berhentiRekam();
@@ -474,7 +495,8 @@ const bars = [0.5, 0.9, 0.6, 1, 0.7, 0.4, 0.85, 0.55, 0.95, 0.5, 0.7, 0.45];
       if (Date.now() - mulaiTahanSejak < TAHAN_MIN_MS) { dengar(); return; }
       const l = lepas;
       lepas = null;
-      if (l) l(); else paint();
+      l?.();
+      paint();
     }
 
     // Transkrip live (REQ-1.2): selama mendengarkan, audio dialirkan langsung ke STT realtime ElevenLabs dan teks sementaranya
@@ -484,12 +506,14 @@ const bars = [0.5, 0.9, 0.6, 1, 0.7, 0.4, 0.85, 0.55, 0.95, 0.5, 0.7, 0.45];
       let ws: WebSocket | null = null, node: AudioWorkletNode | null = null;
       let gelembung: Msg | null = null, siap = false, dilepas = false, batasDiam: number | undefined, batasUcapan: number | undefined;
       const tertunda: string[] = [];
+      const pcm: ArrayBuffer[] = []; // mode tahan: rekaman utuh, paling banyak sekitar 1 MB (30 detik)
       const s = {
         tutup() {
           clearTimeout(batasDiam);
           clearTimeout(batasUcapan);
           if (lepas === lepasIni) lepas = null;
           try { if (node) keluaran?.disconnect(node); } catch { /* sudah terputus */ }
+          node?.port.postMessage('kuras'); // hentikan prosesor di thread audio
           node?.port.close();
           node?.disconnect();
           if (ws && ws.readyState <= WebSocket.OPEN) ws.close();
@@ -506,33 +530,64 @@ const bars = [0.5, 0.9, 0.6, 1, 0.7, 0.4, 0.85, 0.55, 0.95, 0.5, 0.7, 0.45];
       const gagalLive = (permanen: boolean) => {
         if (!aktif()) return;
         if (permanen) realtime = false;
+        // Mode tahan: audio tetap ditangkap tanpa teks live, lalu rekamannya diunggah saat tombol dilepas.
+        if (tahan && node) {
+          if (ws) ws.onerror = ws.onclose = null;
+          siap = false;
+          if (dilepas) kirimRekaman();
+          return;
+        }
         selesai();
-        if (!tahan) dengarLokal(); else if (ditahan) dengarLokal(true); else dengar();
+        if (!tahan) dengarLokal(); else if (ditahan) dengarLokal(true); else { say(PESAN_TAK_TERDENGAR); dengar(); }
       };
-      // Tombol dilepas: tetapkan ucapan sekarang (commit manual), lalu tunggu transkrip final sebentar. Tanpa ucapan, kembali menunggu.
-      const lepasIni = () => {
+      const tanpaHasil = () => { if (aktif()) { selesai(); say(PESAN_TAK_TERDENGAR); dengar(); } };
+      const kirim = (audio: string, commit = false) => ws!.send(JSON.stringify({ message_type: 'input_audio_chunk', audio_base_64: audio, commit, sample_rate: 16000 }));
+      const kirimRekaman = () => {
+        if (!aktif()) return;
+        const live = gelembung;
+        gelembung = null; // teks live tetap tampil sampai teks dari rekaman tiba
+        selesai();
+        giliranSuara(new Blob(pcm, { type: 'audio/pcm' }), live);
+      };
+      // Tombol dilepas: ekor ucapan dan sisa di worklet dikirim dulu, baru ucapan ditetapkan (commit manual). Rekaman diunggah
+      // begitu teks live lengkap, atau langsung bila sesi realtime belum siap.
+      const tetapkan = () => {
+        if (dilepas || !aktif()) return;
         dilepas = true;
-        if (siap) kirim('', true);
-        batasUcapan = window.setTimeout(() => { if (aktif()) { selesai(); dengar(); } }, TUNGGU_FINAL_MS);
+        clearTimeout(batasUcapan);
+        if (!siap) return kirimRekaman();
+        kirim('', true);
+        batasUcapan = window.setTimeout(kirimRekaman, TUNGGU_FINAL_MS);
+      };
+      const lepasIni = () => {
+        window.setTimeout(() => node?.port.postMessage('kuras'), EKOR_TAHAN_MS);
+        // Cadangan bila worklet tidak menjawab (AudioContext tertidur).
+        batasUcapan = window.setTimeout(tetapkan, EKOR_TAHAN_MS + 300);
       };
       if (tahan) lepas = lepasIni;
       try {
+        modulPcm ??= ctx!.audioWorklet.addModule('/worklet/pcm16.js');
+        await modulPcm;
+        if (!aktif()) return;
+        // Tombol sudah dilepas sebelum audio bisa ditangkap: jangan merekam suara setelahnya sebagai ucapan penelepon.
+        if (tahan && !ditahan) return tanpaHasil();
+        // Audio ditangkap sebelum token dan WebSocket siap (ditahan paling lama 10 detik) agar awal ucapan tidak hilang.
+        node = new AudioWorkletNode(ctx!, 'pcm16', { numberOfOutputs: 0 });
+        node.port.onmessage = (e) => {
+          if (e.data === null) return tetapkan();
+          if (tahan) pcm.push(e.data);
+          const b = keBase64(e.data);
+          if (siap) kirim(b); else if (tertunda.length < 40) tertunda.push(b);
+        };
+        keluaran!.connect(node);
         const r = await fetch(`${GATEWAY}/stt-realtime`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: idPanggilan, tahan }) });
         const d = await r.json().catch(() => null);
         if (!aktif()) return;
         if (!r.ok || typeof d?.data?.url !== 'string') return gagalLive(true);
-        modulPcm ??= ctx!.audioWorklet.addModule('/worklet/pcm16.js');
-        await modulPcm;
-        if (!aktif()) return;
         ws = new WebSocket(d.data.url);
-        node = new AudioWorkletNode(ctx!, 'pcm16', { numberOfOutputs: 0 });
-        keluaran!.connect(node);
       } catch {
         return gagalLive(true);
       }
-      const kirim = (audio: string, commit = false) => ws!.send(JSON.stringify({ message_type: 'input_audio_chunk', audio_base_64: audio, commit, sample_rate: 16000 }));
-      // Audio sebelum sesi siap ditahan sebentar (sekitar 3 detik) agar awal ucapan tidak hilang.
-      node.port.onmessage = (e) => { const b = keBase64(e.data); if (siap) kirim(b); else if (tertunda.length < 12) tertunda.push(b); };
       ws.onerror = () => gagalLive(!siap);
       ws.onclose = () => gagalLive(!siap);
       ws.onmessage = (e) => {
@@ -542,15 +597,17 @@ const bars = [0.5, 0.9, 0.6, 1, 0.7, 0.4, 0.85, 0.55, 0.95, 0.5, 0.7, 0.45];
         if (m.message_type === 'session_started') {
           siap = true;
           tertunda.splice(0).forEach((b) => kirim(b));
-          if (dilepas) kirim('', true);
         } else if (m.message_type === 'partial_transcript' && teks) {
           if (!gelembung) {
-            clearTimeout(batasDiam);
-            // Ucapan yang terlalu panjang ditetapkan paksa, sama dengan batas rekaman. Dalam mode tahan batasnya diatur saat dilepas.
-            if (!tahan) batasUcapan = window.setTimeout(() => kirim('', true), UCAPAN_MAKS_MS);
+            // Ucapan yang terlalu panjang ditetapkan paksa, sama dengan batas rekaman. Mode tahan dibatasi batasDiam.
+            if (!tahan) { clearTimeout(batasDiam); batasUcapan = window.setTimeout(() => kirim('', true), UCAPAN_MAKS_MS); }
             push({ kind: 'user', text: teks, live: true });
             gelembung = msgs[msgs.length - 1];
           } else { gelembung.text = teks; paint(); }
+        } else if (m.message_type === 'committed_transcript' && tahan) {
+          if (teks && gelembung) gelembung.text = teks;
+          else if (teks) { push({ kind: 'user', text: teks, live: true }); gelembung = msgs[msgs.length - 1]; }
+          if (dilepas) kirimRekaman(); // commit otomatis server saat tombol masih ditahan tidak memotong rekaman
         } else if (m.message_type === 'committed_transcript' && teks) {
           if (gelembung) { gelembung.text = teks; gelembung.live = false; } else push({ kind: 'user', text: teks });
           gelembung = null;
@@ -631,12 +688,14 @@ const bars = [0.5, 0.9, 0.6, 1, 0.7, 0.4, 0.85, 0.55, 0.95, 0.5, 0.7, 0.45];
       phase = 'menu';
       say(PESAN_MENU);
       push({ kind: 'menu' });
+      const sesi = sesiSuara;
       const salam = putar(`${GATEWAY}/statis/menu`);
       const ada = await mikrofon;
       if (phase === 'ended') return lepasMic();
       if (!ada) say('Mikrofon tidak tersedia atau izin ditolak. Anda tetap bisa mengetik pertanyaan di kolom bawah, atau izinkan mikrofon di browser untuk berbicara.');
       await salam;
-      if (phase !== 'ended' && !sibuk) dengar();
+      // Penelepon yang menekan tombol selagi salam diputar sudah mulai didengar: jangan ditutup lagi.
+      if (phase !== 'ended' && !sibuk && sesi === sesiSuara) dengar();
     }
 
     async function siapkanMic() {
@@ -647,6 +706,9 @@ const bars = [0.5, 0.9, 0.6, 1, 0.7, 0.4, 0.85, 0.55, 0.95, 0.5, 0.7, 0.45];
         lantai = 0;
         // Tanpa RNNoise (AudioWorklet atau WebAssembly tidak ada, berkas gagal dimuat) panel tetap jalan dengan mikrofon mentah.
         try { await rangkaiAudio(true); } catch { ctx?.close().catch(() => {}); await rangkaiAudio(false); }
+        // Dimuat di muka agar tekanan tombol pertama langsung menangkap audio; kegagalannya ditangani dengarLive.
+        modulPcm = ctx?.audioWorklet?.addModule('/worklet/pcm16.js') ?? null;
+        modulPcm?.catch(() => {});
         return true;
       } catch {
         mic = null;
@@ -901,8 +963,8 @@ const bars = [0.5, 0.9, 0.6, 1, 0.7, 0.4, 0.85, 0.55, 0.95, 0.5, 0.7, 0.45];
   .ps-tr :global(.m-menu button) { text-align: left; display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 18px; border: 1px solid var(--edge); background: var(--surface-2); box-shadow: 0 3px 10px rgba(var(--shadow-rgb), .07); cursor: pointer; transition: transform .15s ease, box-shadow .15s ease; }
   .ps-tr :global(.m-menu button:focus-visible) { outline: 3px solid var(--blue); outline-offset: 2px; box-shadow: 0 0 0 4px rgba(47, 107, 245, 0.25); }
   .ps-tr :global(.m-menu button:hover) { transform: translateY(-1px); box-shadow: 0 5px 14px rgba(var(--shadow-rgb), .1); }
-  .ps-tr :global(.m-menu .no), .ps-tr :global(.k-produk .no) { width: 38px; height: 38px; border-radius: 11px; background: var(--grad-blue); color: var(--on-accent); font-size: 18px; font-weight: 600; display: flex; align-items: center; justify-content: center; }
-  .ps-tr :global(.m-menu .no.purple), .ps-tr :global(.k-produk .no.purple) { background: linear-gradient(180deg, #a37bff, #7c4dff); }
+  .ps-tr :global(.m-menu .no), .ps-tr :global(.k-produk button .no) { width: 38px; height: 38px; border-radius: 11px; background: var(--grad-blue); color: var(--on-accent); font-size: 18px; font-weight: 600; display: flex; align-items: center; justify-content: center; }
+  .ps-tr :global(.m-menu .no.purple), .ps-tr :global(.k-produk button .no.purple) { background: linear-gradient(180deg, #a37bff, #7c4dff); }
   .ps-tr :global(.m-menu .t), .ps-tr :global(.k-produk .t) { font-size: 16px; font-weight: 600; }
   .ps-tr :global(.m-menu .d) { font-size: 13px; color: var(--muted); line-height: 1.35; }
   .ps-tr :global(.m-proc) { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 999px; background: var(--card); align-self: flex-start; font-size: 14px; color: var(--ink-3); box-shadow: 0 1px 2px rgba(var(--shadow-rgb), .06); }
@@ -944,6 +1006,28 @@ const bars = [0.5, 0.9, 0.6, 1, 0.7, 0.4, 0.85, 0.55, 0.95, 0.5, 0.7, 0.45];
   .ps-end { height: 60px; flex: none; border-radius: 999px; border: 0; background: linear-gradient(180deg, #ef4444, #d42020); color: #fff; font-weight: 600; font-size: 17px; letter-spacing: .06em; display: flex; align-items: center; justify-content: center; gap: 10px; box-shadow: 0 8px 20px rgba(220, 38, 38, .3), inset 0 1px 0 rgba(255, 255, 255, .25); }
   .ps-end[hidden] { display: none; }
   .ps-end i { font-size: 20px; }
+  /* HP: kontrol dirapatkan agar transkrip mendapat sisa tinggi terbesar. Layar yang sangat pendek digulir, transkrip tidak ikut menciut. */
+  .mobile .panel-suara { gap: 10px; overflow-y: auto; padding: max(12px, env(safe-area-inset-top)) 16px max(12px, env(safe-area-inset-bottom)); }
+  .mobile .panel-suara > * { flex-shrink: 0; }
+  .mobile .ps-avatar { width: 44px; height: 44px; }
+  .mobile .ps-name { font-size: 17px; }
+  .mobile .ps-sub { font-size: 13px; }
+  .mobile .ps-min { width: 44px; height: 44px; }
+  .mobile .ps-status { padding: 8px 14px; }
+  .mobile .ps-service { padding: 0 12px 0 6px; gap: 10px; border-radius: 14px; }
+  .mobile .ps-service-no { width: 32px; height: 32px; border-radius: 9px; font-size: 16px; }
+  .mobile .ps-service-text span:first-child { display: none; }
+  .mobile .ps-service-text span:last-child { font-size: 15px; }
+  .mobile .ps-ganti { min-height: 44px; }
+  .mobile .ps-tr { min-height: 140px; padding: 12px; border-radius: 18px; }
+  .mobile .ps-kontrol { gap: 6px; }
+  .mobile .ps-suara { flex: 1; justify-content: center; height: 44px; padding: 0 8px; gap: 6px; font-size: 13.5px; }
+  .mobile .ps-suara i, .mobile .ps-tahan kbd { display: none; }
+  .mobile .ps-input, .mobile .ps-kirim { height: 48px; }
+  .mobile .ps-kirim { width: 48px; }
+  .mobile .ps-end, .mobile .ps-restart, .mobile .ps-close { height: 48px; font-size: 16px; }
+  @media (max-height: 740px) { .mobile .ps-tr-head { display: none; } }
+  @media (max-width: 360px) { .mobile .ps-dur-label { display: none; } }
   .ps-after { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; flex: none; }
   .ps-after[hidden] { display: none; }
   .ps-restart { height: 56px; border-radius: 999px; border: 0; background: linear-gradient(180deg, #34d17a, #16a34a); color: #fff; font-weight: 600; font-size: 16px; display: flex; align-items: center; justify-content: center; gap: 8px; box-shadow: 0 8px 18px rgba(22, 163, 74, .28); }

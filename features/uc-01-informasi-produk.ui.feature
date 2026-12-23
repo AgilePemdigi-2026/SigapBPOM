@@ -46,7 +46,8 @@ Feature: Voice Information Service
     When I fill in "Ketik pertanyaan untuk CS AI" with "Apa syarat izin edar suplemen kesehatan?"
     And I press "Kirim"
     Then I should see "Apa syarat izin edar suplemen kesehatan?" in the "TranskripPercakapan" element
-    And I should see "Suplemen kesehatan wajib memiliki izin edar BPOM sebelum diedarkan. Sumber: Peraturan BPOM Nomor 17 Tahun 2019." in the "TranskripPercakapan" element
+    And I should see "Suplemen kesehatan wajib memiliki izin edar BPOM sebelum diedarkan." in the "TranskripPercakapan" element
+    And I should see "Peraturan BPOM Nomor 17 Tahun 2019" in the "TranskripPercakapan" element
 
   Scenario: Question is forwarded to an officer (Alternative Path 2)
     Given I am on the "/homepage" page

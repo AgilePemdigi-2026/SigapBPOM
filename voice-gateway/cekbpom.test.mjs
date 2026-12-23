@@ -119,7 +119,7 @@ test('req_1_3 penanda tambahan "-nya", "ijin", "nomor reg" hanya untuk pertanyaa
 
 test('req_1_3 pertanyaan perbandingan atau kewajiban umum tidak dicari di cekbpom, perintah "cek" tetap dicari', () => {
   for (const ucapan of [
-    'apa bedanya izin edar sama sertifikat halal', 'barang yang ga ada nomor bpomnya itu bahaya ga',
+    'apa bedanya izin edar sama sertifikat halal', 'barang yang ga ada nomor bpomnya itu bahaya ga', 'barang yang enggak ada nomor bpomnya itu bahaya enggak',
     'apakah semua obat herbal harus ada nomor registrasi', 'beda izin edar sama sertifikat halal apa',
   ]) {
     assert.equal(kueriProduk(ucapan), null, ucapan);

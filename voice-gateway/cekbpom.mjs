@@ -48,11 +48,11 @@ const POLA_NIAT_TAMBAHAN = new RegExp([
 // Penanda tambahan di atas hanya berlaku tanpa tanda pertanyaan umum: aturan atau kewajiban ("suplemen wajib punya izin bpom
 // ga"), perbandingan ("label halal sama izin bpom"), kepastian ("produk yang ada izin edarnya pasti aman"), atau golongan produk
 // ("produk yang belum ada izinnya"). Dengan tanda ini perilakunya sama seperti sebelum penanda tambahan ada.
-const POLA_TANYA_UMUM = /\b(wajib|harus|perlu|boleh|syarat|beda|bedanya|perbedaan|sama|pasti|semua)\b|\b(produk|barang|obat|makanan|minuman|kosmetik|skincare|suplemen|jamu)\s+yang\s+(belum|blm|belom|tidak|tak|ga|gak|nggak|sudah|udah|udh|sdh|ada|punya|tanpa)\b/i;
+const POLA_TANYA_UMUM = /\b(wajib|harus|perlu|boleh|syarat|beda|bedanya|perbedaan|sama|pasti|semua)\b|\b(produk|barang|obat|makanan|minuman|kosmetik|skincare|suplemen|jamu)\s+yang\s+(belum|blm|belom|tidak|tak|ga|gak|nggak|enggak|sudah|udah|udh|sdh|ada|punya|tanpa)\b/i;
 // Pertanyaan umum yang memuat penanda POLA_NIAT ("apa bedanya izin edar sama sertifikat halal", "apakah semua obat herbal harus
 // ada nomor registrasi", "barang yang ga ada nomor bpomnya itu bahaya ga"). Lebih sempit dari POLA_TANYA_UMUM agar "saya harus
 // pastikan dulu, scarlett terdaftar ga" tetap dicek; perintah "cek" selalu dicek.
-const POLA_TANYA_ATURAN = /\b(bedanya|perbedaan)\b|\bbeda\b.*\b(sama|dengan|dan|atau)\b|\bsemua\b.*\b(harus|wajib|perlu)\b|\b(produk|barang|obat|makanan|minuman|kosmetik|skincare|suplemen|jamu)\s+yang\s+(belum|blm|belom|tidak|tak|ga|gak|nggak|tanpa)\b/i;
+const POLA_TANYA_ATURAN = /\b(bedanya|perbedaan)\b|\bbeda\b.*\b(sama|dengan|dan|atau)\b|\bsemua\b.*\b(harus|wajib|perlu)\b|\b(produk|barang|obat|makanan|minuman|kosmetik|skincare|suplemen|jamu)\s+yang\s+(belum|blm|belom|tidak|tak|ga|gak|nggak|enggak|tanpa)\b/i;
 // "Resmi" dan "legal" hanya niat cek bila menilai sesuatu, bukan menerangkan kata benda ("bahasa resmi yang digunakan di
 // Malaysia"): sesudah "itu/ini/sudah/produk", di akhir klausa (boleh diselingi "dijual di Indonesia"), atau ditanya "ga/atau
 // tidak". Negara lain tidak dihitung karena cekbpom hanya memuat izin Indonesia.
