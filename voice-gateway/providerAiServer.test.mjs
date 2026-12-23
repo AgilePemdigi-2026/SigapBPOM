@@ -166,3 +166,12 @@ test('req_4_7 server: mode lokal tanpa HERMES_LOKAL_URL mengucapkan PESAN_LOKAL_
   assert.equal(kesehatan.data.hermes.sehat, false);
   assert.equal(tiruan.cloud, 0);
 });
+
+test('nfr_6 server: pembakuan "BPOM" tidak mengalihkan pertanyaan tentang kondisi pemakai dari petugas', async () => {
+  const url = await jalankanGateway();
+  const id = randomUUID();
+  await giliran(url, { id, pilih: 1 });
+  const baris = await giliran(url, { id, teks: 'apakah ibu hamil ada bebom' });
+  assert.equal(baris[0].transkrip, 'apakah ibu hamil ada BPOM');
+  assert.equal(kalimat(baris)[0].suara, '/voice/statis/butuh-petugas');
+});

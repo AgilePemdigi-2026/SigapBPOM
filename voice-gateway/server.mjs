@@ -29,7 +29,7 @@ import { PelaporPanggilanSupabase, PelaporPanggilanTiruan, PemantauPanggilan, TA
 import { PencatatTranskrip, PengirimTranskripSupabase, PengirimTranskripTiruan } from './transkrip.mjs';
 import { PeringkasHermes, PeringkasPercakapan, PeringkasTiruan } from './ringkasan.mjs';
 import { kirimAudio } from './audio.mjs';
-import { alamatSttRealtime, buatTokenSttRealtime } from './sttRealtime.mjs';
+import { alamatSttRealtime, bakukanUcapan, buatTokenSttRealtime } from './sttRealtime.mjs';
 import { KondisiLayanan } from './kesehatan.mjs';
 import { buatCekOrigin, buatIpKlien } from './alamatKlien.mjs';
 import {
@@ -414,7 +414,8 @@ async function giliran(req, res, url) {
     }
 
     const mulai = Date.now();
-    const transkrip = ketik ?? await kondisi.ukur('stt', () => sttElevenLabs(audio, tipe));
+    const ucapanAsli = ketik ?? await kondisi.ukur('stt', () => sttElevenLabs(audio, tipe));
+    const transkrip = bakukanUcapan(ucapanAsli);
     const tStt = Date.now() - mulai;
     // Penelepon sudah memutus panggilan: Hermes belum dipanggil, jadi cadangan token dikembalikan di finally luar.
     if (batal.signal.aborted) return;
@@ -480,7 +481,8 @@ async function giliran(req, res, url) {
         pertanyaanEskalasi = null;
         console.info(JSON.stringify({ ev: 'eskalasi', tahap: 'dibatalkan_pertanyaan_baru', stt_ms: tStt }));
       }
-      if (pertanyaanEskalasi !== null || (riwayat.layanan(id) !== 2 && butuhPetugas(transkrip))) {
+      // NFR-6: dinilai dari ucapan asli, agar pembakuan "BPOM" tidak mengalihkan pertanyaan medis ke cek produk.
+      if (pertanyaanEskalasi !== null || (riwayat.layanan(id) !== 2 && butuhPetugas(ucapanAsli))) {
         tulis({ jenis: 'transkrip', transkrip });
         let jawaban, suara, tiket = null, tahap;
         if (pertanyaanEskalasi === null) {

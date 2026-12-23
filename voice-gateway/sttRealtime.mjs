@@ -33,3 +33,19 @@ export async function buatTokenSttRealtime(kunci, fetchFn = fetch) {
   if (typeof token !== 'string' || !token) throw new Error('stt_token kosong');
   return token;
 }
+
+// Salah dengar STT untuk "BPOM" ("epom", "bebom", "BFOM") dibakukan sekali di gateway sebelum teks dipakai jalur mana pun.
+// "pom" dan "bom" kata biasa (SPBU, peledak), jadi hanya dibakukan bila kata di sekitarnya menunjuk lembaga atau izinnya.
+const BUKAN_BPOM = String.raw`(?!(?!-?nya\b)[\w-]|\.\w|\s+(?:bensin|mini|solar|pertamina|pertamini|shell|spbu|gas|air|pom|bom|ikan|atom|waktu|molotov|salt|dekat|terdekat)\b)`;
+const POLA_PASTI = new RegExp(String.raw`(?<![\w@./-])(?<!\bgaram\s)(?!bpom)(?:b[\s.-]*[pf][\s.-]*o[\s.-]*m|(?:tipe|be|bi|pe|e)[\s.-]?pom|[bp]e[\s-]?bom|pebong)${BUKAN_BPOM}`, 'gi');
+const AKHIR = String.raw`(?:-?nya)?(?=\s*(?:$|[?.!,]|(?:belum|atau|apa|ga|gak|nggak|enggak|tidak)\s*(?:$|[?.!,])))`;
+const POLA_KONTEKS = new RegExp(`(?:${[
+  String.raw`(?<=\b(?:(?:terdaftar|didaftarkan|teregistrasi)(?:\s+(?:di|ke|oleh))?|i[zj]in(?:\s+edar)?(?:nya)?(?:\s+dari)?)\s+)(?:pom|bom)`,
+  String.raw`(?<=\b(?:peraturan|aturan|menurut)\s+)pom`,
+  String.raw`(?<=\b(?:nomor|cek(?:\s+di)?|(?:sudah|udah|belum)(?:\s+(?:ada|lolos))?)\s+)pom(?=${AKHIR})`,
+  // Awal ucapan terpotong: "[B]POM itu apa sih", "[B]POM nomor teleponnya berapa".
+  String.raw`(?<=^\W*(?:(?:eh|halo|hai|kak|pak|bu|mbak|mas|terus)\W+){0,2})(?:pom|bom)(?=\s+(?:itu\s+(?:apa|singkatan)|nomor\s+telepon))`,
+].join('|')})${BUKAN_BPOM}`, 'gi');
+
+/** Ucapan dengan salah dengar "BPOM" dibakukan. Teks lain tidak berubah. */
+export const bakukanUcapan = (teks) => teks.replace(POLA_PASTI, 'BPOM').replace(POLA_KONTEKS, 'BPOM');
