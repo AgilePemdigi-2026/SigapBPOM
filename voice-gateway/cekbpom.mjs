@@ -1,6 +1,6 @@
 // Control + Boundary UC-01 (REQ-1.3, T-F1.2-02): cek data registrasi produk di cekbpom.pom.go.id untuk CS AI.
 // Port Node dari supabase/functions/_shared/adapter/cekbpom.ts agar gateway tidak bergantung pada Edge Function.
-import { bolehDiabaikan, jenisProduk, kataUmum, memuatKata, padanan, potonganCari, saranNama } from './namaMirip.mjs';
+import { bolehDiabaikan, jarak, jenisProduk, kataUmum, memuatKata, padanan, potonganCari, saranNama } from './namaMirip.mjs';
 
 /** BR-7: kandidat yang disebutkan paling banyak tiga. */
 export const KANDIDAT_MAKS = 3;
@@ -28,7 +28,7 @@ export const KODE_IZIN_EDAR = `${KODE_CEKBPOM}|PIRT`;
 const POLA_NOMOR = new RegExp(`\\b(${KODE_CEKBPOM})\\s?-?\\s?(\\d[\\d\\s]{5,16}\\d(?:\\s?[a-z]\\d)?)\\b`, 'i');
 // Tanpa akhiran obat, untuk ucapan "apakah ..." yang menyebut kondisi pemakai (lihat POLA_TANYA_KONDISI).
 const POLA_NOMOR_POLOS = new RegExp(`\\b(${KODE_CEKBPOM})\\s?-?\\s?(\\d[\\d\\s]{5,16}\\d)\\b`, 'i');
-const POLA_NIAT = /\b(terdaftar|daftar|izin edar|nomor (izin|registrasi|bpom|edar)|registrasi|legal|resmi|cek ?bpom|ada bpom|sudah bpom|udah bpom|bpom nya|bpomnya|cek produk|cekin|cek(kan)?)\b/i;
+const POLA_NIAT = /\b(terdaftar|daftar|izin edar|nomor (izin|registrasi|bpom|edar)|registrasi|cek ?bpom|ada bpom|sudah bpom|udah bpom|bpom nya|bpomnya|cek produk|cekin|cek(kan)?)\b/i;
 // Penanda registrasi tambahan: bentuk "-nya" ("izin edarnya", "registrasinya"), ejaan "ijin", "nomor reg", dan istilah Inggris.
 // Hanya dihitung bila pertanyaan status menutup ucapan (bukan klausa sebelum koma: "izin edarnya sudah ada, sekarang mau tanya
 // soal iklan"), dan bukan sesudah "yang" ("kosmetik yang ijinnya belum keluar"):
@@ -53,6 +53,17 @@ const POLA_TANYA_UMUM = /\b(wajib|harus|perlu|boleh|syarat|beda|bedanya|perbedaa
 // ada nomor registrasi", "barang yang ga ada nomor bpomnya itu bahaya ga"). Lebih sempit dari POLA_TANYA_UMUM agar "saya harus
 // pastikan dulu, scarlett terdaftar ga" tetap dicek; perintah "cek" selalu dicek.
 const POLA_TANYA_ATURAN = /\b(bedanya|perbedaan)\b|\bbeda\b.*\b(sama|dengan|dan|atau)\b|\bsemua\b.*\b(harus|wajib|perlu)\b|\b(produk|barang|obat|makanan|minuman|kosmetik|skincare|suplemen|jamu)\s+yang\s+(belum|blm|belom|tidak|tak|ga|gak|nggak|tanpa)\b/i;
+// "Resmi" dan "legal" hanya niat cek bila menilai sesuatu, bukan menerangkan kata benda ("bahasa resmi yang digunakan di
+// Malaysia"): sesudah "itu/ini/sudah/produk", di akhir klausa (boleh diselingi "dijual di Indonesia"), atau ditanya "ga/atau
+// tidak". Negara lain tidak dihitung karena cekbpom hanya memuat izin Indonesia.
+// ponytail: daftar kata benda di luar produk tetap; tambahkan bila log giliran menunjukkan "X resmi" lain yang salah dicari.
+const BENDA_LAIN = 'bahasa|uang|agama|nama|nomor|jam|harga|umur|usia|situs|website|web|laman|akun|instagram|ig|tiktok|facebook|wa|whatsapp|email|aplikasi|kantor|toko|distributor|agen|reseller';
+const POLA_LEGAL = new RegExp([
+  `\\b(?:itu|ini|sudah|udah|udh|sdh|produk|status)\\s+(?:legal|resmi)\\b(?!\\s+yang\\b)`,
+  `(?<!\\b(?:${BENDA_LAIN})\\s)\\b(?:legal|resmi)(?:(?:(?:\\s+(?:untuk|buat))?\\s+(?:dijual|beredar|diedarkan|dipakai|digunakan))?(?:\\s+(?:di|dari|oleh))?(?:\\s+(?:bpom|indonesia|sini))?${TAG_TANYA}(?:[?.!,]|$)`
+    + '|(?:\\s+(?:di|dari))?(?:\\s+(?:bpom|indonesia))?\\s+(?:ga|gak|gk|nggak|ngga|enggak|engga|tidak|belum|blm|kah)\\b'
+    + '|\\s+(?:atau|apa|dan)\\s+(?:ga|gak|nggak|ngga|enggak|engga|tidak|bukan|belum|palsu|bodong|abal|ilegal|aman|asli)\\b)',
+].join('|'), 'i');
 const POLA_PERINTAH_CEK = /\bcek/i;
 // NFR-6: butuhPetugas di eskalasi.mjs memakai kueriProduk untuk "apakah ..." yang menyebut kondisi pemakai. Ucapan seperti itu
 // tidak memakai penanda niat baru (POLA_NIAT_TAMBAHAN, nomor dieja atau berakhiran huruf) agar putusannya sama seperti
@@ -111,9 +122,20 @@ export function kueriProduk(ucapan, setelahMenu1 = false) {
  */
 export const namaKurangJelas = (ucapan, setelahMenu1 = false) => Boolean(uraikanUcapan(ucapan, setelahMenu1)?.kurangJelas);
 
+// Salah dengar STT untuk "BPOM" di panggilan uji ("Bebom", "PeBong", "Tipe pom") dan ejaannya per huruf ("be pom").
+const POLA_SALAH_BPOM = /\b(?:[bp]ebom|pebong|(?:tipe|be|pe|b)[\s-]?pom)\b(?!\s+(?:bensin|mini)\b)/gi;
+/**
+ * Salah ketik "terdaftar"/"daftar" dan salah dengar "BPOM" dikembalikan ke ejaan baku sebelum pola niat dan pembuangan kata isi.
+ * Hanya satu huruf yang boleh meleset (selain f yang ditulis p atau v), agar "terdapat" dan "terdampar" tidak ikut berubah.
+ */
+const bakukan = (teks) => teks.replace(POLA_SALAH_BPOM, 'bpom').replace(/\bda[fpv]t[ae]?r\b/gi, 'daftar')
+  .replace(/\b[a-z]{7,10}\b/gi, (k) => (jarak(k.toLowerCase().replace(/[pv]/g, 'f'), 'terdaftar') <= 1 ? 'terdaftar' : k));
+
 function uraikanUcapan(ucapan, setelahMenu1) {
-  const teks = String(ucapan ?? '');
-  const kondisi = POLA_TANYA_KONDISI.test(teks);
+  const asli = String(ucapan ?? '');
+  const kondisi = POLA_TANYA_KONDISI.test(asli);
+  // NFR-6: ucapan tentang kondisi pemakai dinilai dari ejaan asli, agar pembakuan tidak mengalihkannya dari petugas.
+  const teks = kondisi ? asli : bakukan(asli);
   if (kondisi && POLA_COCOK.test(teks)) return null;
   const nomor = kondisi ? teks.match(POLA_NOMOR_POLOS) : teks.match(POLA_NOMOR) ?? nomorDieja(teks);
   if (nomor) return { nomor: `${nomor[1].toUpperCase()} ${nomor[2].replace(/\s+/g, '').toUpperCase()}` };
@@ -124,7 +146,7 @@ function uraikanUcapan(ucapan, setelahMenu1) {
     // "Pond's" menjadi "ponds" agar tidak terpecah jadi "pond s".
     .replace(/([a-z])['’]s\b/g, '$1s')
     .replace(/[^a-z0-9\s-]+/g, ' ').split(/\s+/).filter(Boolean).map((k) => (k.length >= 7 && k.endsWith('nya') ? k.slice(0, -3) : k));
-  const niat = (POLA_NIAT.test(teks) && (POLA_PERINTAH_CEK.test(teks) || !POLA_TANYA_ATURAN.test(teks)))
+  const niat = ((POLA_NIAT.test(teks) || POLA_LEGAL.test(teks)) && (POLA_PERINTAH_CEK.test(teks) || !POLA_TANYA_ATURAN.test(teks)))
     || (!kondisi && POLA_NIAT_TAMBAHAN.test(teks) && !POLA_TANYA_UMUM.test(teks))
     || (setelahMenu1 && kata.length <= 6 && !POLA_TANYA.test(teks));
   if (!niat) return null;
@@ -136,7 +158,7 @@ function uraikanUcapan(ucapan, setelahMenu1) {
   const sambung = kata.findIndex((k, i) => i > awal && /^(terus|trus|lalu)$/.test(k) && kata.slice(awal, i).some((x) => !KATA_ISI.has(x)));
   if (sambung > 0) akhir = sambung;
   while (akhir > awal && (KATA_SAPA.has(kata[akhir - 1]) || KATA_ISI.has(kata[akhir - 1]))) akhir--;
-  const nama = kata.slice(awal, akhir).filter((k) => !KATA_ISI.has(k)).join(' ');
+  const nama = bakukan(kata.slice(awal, akhir).join(' ')).split(' ').filter((k) => !KATA_ISI.has(k)).join(' ');
   // Tanpa nama produk, "halo kak" atau "oke makasih" adalah basa-basi atau penutup, bukan nama yang kurang jelas.
   if (!nama && POLA_SAPA.test(teks)) return null;
   // ponytail: hanya mengenali penanda potong yang ditulis STT atau ketikan, dan nama utuh yang diucapkan terbata

@@ -162,6 +162,55 @@ test('req_1_4 sapaan atau penutup setelah diminta nama produk bukan nama kurang 
   assert.equal(kueriProduk('terus saya harus ngapain', true), null);
 });
 
+test('req_1_3 salah ketik "terdaftar" dan salah dengar "BPOM" tetap dicek, dan katanya tidak ikut dicari', () => {
+  for (const [ucapan, nama] of [
+    ['apakah sabun pemutih merk miracle sudah terdaptar di bpom', 'sabun pemutih miracle'], ['kopi kapal api terdafar gak', 'kopi kapal api'],
+    ['indomie goreng tedaftar belum', 'indomie goreng'], ['scarlett serum terdafatr ga', 'scarlett serum'], ['wardah lipstik udah daptar belum', 'wardah lipstik'],
+    ['Apakah Indomie goreng sudah terdaftar di Bebom?', 'indomie goreng'], ['milo sudah PeBong belum', 'milo'],
+    ['cek Tipe pom wardah lipstik', 'wardah lipstik'], ['tolak angin ada izin be pom ga', 'tolak angin'],
+  ]) {
+    assert.deepEqual(kueriProduk(ucapan), { nama }, ucapan);
+  }
+  assert.equal(namaKurangJelas('apakah sudah terdaptar di Bebom?'), true);
+  // Kata biasa yang ejaannya dekat tidak dianggap "terdaftar" atau "BPOM".
+  for (const ucapan of [
+    'apakah di susu itu terdapat gula', 'gudang saya terdampar banjir', 'layar datar ini bagus ga', 'larutan dapar dipakai buat apa',
+    'ada tipe pom bensin yang bagus ga', 'saya dapat bonus sabun',
+  ]) {
+    assert.equal(kueriProduk(ucapan), null, ucapan);
+  }
+  assert.deepEqual(kueriProduk('cek bpom boneka pompom'), { nama: 'boneka pompom' });
+});
+
+test('nfr_6 salah ketik tidak menggeser pertanyaan tentang kondisi pemakai dari petugas ke cek produk', () => {
+  for (const ucapan of ['apakah anak saya sudah terdaptar', 'apakah ibu hamil ada bebom', 'apakah lansia cocok minum entrasol, terdaptar ga',
+    'cek bebom... terus apakah susu anak terdaftar']) {
+    assert.equal(butuhPetugas(ucapan), true, ucapan);
+  }
+  // Niat yang ejaannya benar tetap dicek, dan salah dengar "BPOM" tetap dibuang dari nama.
+  assert.deepEqual(kueriProduk('apakah paracetamol sirup anak sudah terdaftar di Bebom'), { nama: 'paracetamol sirup anak' });
+});
+
+test('req_1_3 "resmi" dan "legal" hanya niat cek bila menilai produk, bukan menerangkan kata benda lain', () => {
+  for (const ucapan of [
+    'Apakah bahasa resmi yang digunakan di Malaysia?', 'apa bahasa resmi malaysia', 'apa mata uang resmi di jepang', 'apa situs resmi bpom?',
+    'akun instagram resmi bpom apa ya', 'apakah ganja legal di thailand', 'di mana toko resmi wardah', 'siapa nama resmi kepala bpom',
+    'berapa umur legal untuk menikah', 'kapan jam layanan resmi kantor bpom',
+  ]) {
+    assert.equal(kueriProduk(ucapan), null, ucapan);
+    assert.equal(namaKurangJelas(ucapan), false, ucapan);
+  }
+  for (const [ucapan, nama] of [
+    ['apakah scarlett itu resmi?', 'scarlett'], ['serum hanasui legal nggak', 'serum hanasui'], ['resmi ga sih scarlett', 'scarlett'],
+    ['apakah milo legal dijual di indonesia', 'milo dijual indonesia'], ['wardah lipstik resmi bpom ga ya kak', 'wardah lipstik'],
+    ['krim walet itu legal atau tidak', 'krim walet'], ['scarlett resmi, kan?', 'scarlett'], ['apakah scarlett resmi dan aman?', 'scarlett'],
+    ['apakah kopi luwak produk resmi', 'kopi luwak'], ['apakah scarlett legal untuk dijual?', 'scarlett dijual'], ['apakah bedak bayi cussons resmi?', 'bedak bayi cussons'],
+  ]) {
+    assert.deepEqual(kueriProduk(ucapan), { nama }, ucapan);
+  }
+  assert.equal(namaKurangJelas('ini resmi ga?'), true);
+});
+
 const baris = (n) => ({ PRODUCT_NAME: `Produk ${n}`, PRODUCT_BRANDS: 'Merek', PRODUCT_REGISTER: `MD 00${n}`, STATUS: 'Berlaku', REGISTRAR: 'PT &amp; Co', PRODUCT_EXPIRED: '2027-12-12' });
 
 function fetchTiruan(data, log = []) {
