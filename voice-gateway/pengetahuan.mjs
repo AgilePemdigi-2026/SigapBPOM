@@ -21,7 +21,8 @@ export const SKOR_MINIMAL_TETANGGA = 4;
 
 /** Rujukan sumber potongan, sama dengan sisi "rujukan sama" di Graf Pengetahuan (BasisPengetahuanController.susunGraf). */
 const rujukanDari = (p) => (p.kunci ? p.kunci.slice(p.kunci.lastIndexOf('|') + 1) : p.label).toLowerCase().trim();
-const dokumenDari = (p) => p.sumber || p.kunci || p.judul;
+// Perlu keduanya: ratusan FAQ berbagi satu halaman web, dan beberapa siaran pers beda tanggal berbagi judul dan rujukan.
+const dokumenDari = (p) => `${p.sumber}|${p.kunci || p.judul}`;
 // Rujukan umum tanpa nomor ("Siaran Pers BPOM", "Cek Fakta BPOM") menyambungkan dokumen yang tidak berhubungan,
 // jadi sisi antardokumen hanya dipakai untuk peraturan bernomor; selain itu perluasan tetap di dokumen yang sama.
 const RUJUKAN_BERNOMOR = /\bno(?:mor)?\.?\s*\S+\s+tahun\s+\d{4}/i;
@@ -263,7 +264,8 @@ export class Korpus {
   /**
    * Potongan paling relevan (paling banyak satu per dokumen) dengan skor di atas `skorMinimal`, ditambah satu tetangga
    * graf di urutan terakhir: potongan lain dengan rujukan yang sama dengan kutipan teratas (pasal lain dari peraturan
-   * yang sama), ditandai `perluasan: true`. Tetangga hanya diambil bila skornya di atas SKOR_MINIMAL_TETANGGA.
+   * yang sama, atau FAQ lain di halaman web yang sama), ditandai `perluasan: true`. Tetangga hanya diambil bila skornya
+   * di atas SKOR_MINIMAL_TETANGGA.
    */
   cari(pertanyaan, jumlah = 3, skorMinimal = SKOR_MINIMAL) {
     const batasBawah = Math.min(skorMinimal, SKOR_MINIMAL_TETANGGA);
@@ -293,7 +295,7 @@ export class Korpus {
     const lintasDokumen = RUJUKAN_BERNOMOR.test(rujukan);
     // Dokumen kutipan utama lain tidak dipakai sebagai tetangga: isinya sudah terwakili.
     const tetangga = urut.find((h) => !dipakai.has(h.p) && (dokumenDari(h.p) === dokumenDari(hasil[0])
-      || (lintasDokumen && !sudah.has(dokumenDari(h.p)) && rujukanDari(h.p) === rujukan)));
+      || (!sudah.has(dokumenDari(h.p)) && ((lintasDokumen && rujukanDari(h.p) === rujukan) || (h.p.sumber && h.p.sumber === hasil[0].sumber)))));
     // Di akhir agar pemanggil yang membatasi jumlah kutipan utama (server.mjs KUTIPAN_MAKS) tidak kehilangan kutipan utama.
     if (tetangga) hasil.push(kutip(tetangga, { perluasan: true }));
     return hasil;

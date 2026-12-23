@@ -107,6 +107,35 @@ test('graf: rujukan umum tanpa nomor tidak menyambungkan dokumen lain, hanya bag
   assert.deepEqual(k.cari('merkuri merusak ginjal', 1, 0.1).map((h) => h.judul), ['Bahaya Merkuri']);
 });
 
+const faq = (judul, badan, url = 'https://faq') => [`${judul}.md`, `---\ntitle: "${judul}"\nbentuk_singkat: "FAQ BPOM"\nsource_url: "${url}"\n---\n${badan}`, kunciMateri(judul, 'FAQ BPOM')];
+
+test('FAQ berbeda dari satu halaman web dihitung sebagai dokumen berbeda', () => {
+  const k = new Korpus();
+  k.tambah(...faq('Biaya registrasi pangan', 'Pasal 1 Registrasi pangan dikenai biaya sesuai tarif yang berlaku. Pasal 2 Biaya registrasi pangan dibayar setelah pengajuan diterima.'));
+  k.tambah(...faq('Syarat registrasi pangan', 'Registrasi pangan memerlukan dokumen hasil analisis dan rancangan label.'));
+  k.tambah(...faq('Jadwal registrasi pangan', 'Loket konsultasi pangan buka pada hari kerja dari pagi sampai sore.'));
+  k.selesai();
+  const hasil = k.cari('biaya registrasi pangan', 2, 0);
+  assert.deepEqual(hasil.filter((h) => !h.perluasan).map((h) => h.judul), ['Biaya registrasi pangan', 'Syarat registrasi pangan'],
+    'dua FAQ jadi kutipan utama, dua potongan satu FAQ tidak');
+  // Gateway hanya meneruskan dua kutipan utama, jadi FAQ lain di halaman yang sama tetap boleh menjadi tetangga.
+  const satu = k.cari('syarat registrasi pangan', 1, 0);
+  assert.deepEqual(satu.map((h) => [h.judul, Boolean(h.perluasan)]), [['Syarat registrasi pangan', false], ['Biaya registrasi pangan', true]]);
+});
+
+test('siaran pers berjudul sama dari halaman berbeda tetap dokumen berbeda, begitu juga materi tambahan tanpa sumber', () => {
+  const k = new Korpus();
+  const isi = 'Badan POM menemukan jamu mengandung bahan kimia obat di peredaran.';
+  k.tambah(...faq('Hasil pengawasan jamu', isi, 'https://pers-2013'));
+  k.tambah(...faq('Hasil pengawasan jamu', isi, 'https://pers-2014'));
+  k.selesai();
+  k.terapkanKatalog(['Jamu pegal linu', 'Jamu pelangsing'].map((judul) => ({ judul, rujukan_sumber: 'Materi BPOM', status: 'aktif', isi })));
+  const hasil = k.cari('jamu mengandung bahan kimia obat', 4, 0);
+  assert.equal(hasil.length, 4);
+  assert.ok(hasil.every((h) => !h.perluasan));
+  assert.deepEqual(k.cari('jamu pelangsing', 1, 0).map((h) => h.judul), ['Jamu pelangsing'], 'sumber kosong tidak menyambungkan materi tambahan');
+});
+
 test('cari mengembalikan kosong untuk sapaan', () => {
   assert.deepEqual(korpusUji().cari('halo selamat pagi'), []);
 });
