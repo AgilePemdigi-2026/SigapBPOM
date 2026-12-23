@@ -86,6 +86,16 @@ const POLA_BPOM = /\bb(?:adan\s+)?pom\b/i;
 // stopword, jadi "cara" ditambahkan agar FAQ tata cara ikut terangkat meski penelepon tidak mengucapkan "cara".
 const POLA_TANYA_CARA = /\b(bagaimana|gimana|gmn|kemana|ke mana|dimana|di mana|caranya)\b/i;
 
+// "Apa bedanya PIRT sama MD", "apa itu ML": pasal yang menjelaskan kode di label hampir tidak memuat kata pertanyaannya, sehingga
+// dokumen yang kebetulan menyebut kedua kode (siaran pers MPASI) menang. Kata dari pasal itu (Peraturan BPOM 31/2018 Pasal 36,
+// penerbit SPP-IRT) ditambahkan ke pencarian. "250 ml" adalah volume, bukan kode.
+const POLA_TANYA_ARTI = /\b(beda|bedanya|perbedaan|arti|artinya|maksud|maksudnya|singkatan|kepanjangan|apa (?:itu|sih)|(?:itu|tuh) apa)\b/i;
+const POLA_KODE_PANGAN = /(?<!\d\s?)\b(p-?irt|md|ml)\b/i;
+const KATA_PASAL_KODE = 'pencantuman nomor izin edar pangan olahan produk dalam negeri impor diawali tulisan MD ML IRT';
+const KATA_PENERBIT_PIRT = 'SPP-IRT industri rumah tangga diterbitkan bupati walikota';
+const perjelasKode = (teks) => (POLA_TANYA_ARTI.test(teks) && POLA_KODE_PANGAN.test(teks)
+  ? `${teks} ${KATA_PASAL_KODE}${/\bp-?irt\b/i.test(teks) ? ` ${KATA_PENERBIT_PIRT}` : ''}` : teks);
+
 // Akhiran lisan "-in" ("daftarin", "laporin") hanya dibuang di pertanyaan, sebagai token tambahan: di korpus "-in" adalah
 // bagian kata ("formalin", "vitamin"), jadi indeks tidak diubah dan kata yang dikenal korpus tidak dipangkas
 // (tanpa ini "formalin" ikut mencari "formal").
@@ -270,7 +280,7 @@ export class Korpus {
   cari(pertanyaan, jumlah = 3, skorMinimal = SKOR_MINIMAL) {
     const batasBawah = Math.min(skorMinimal, SKOR_MINIMAL_TETANGGA);
     // Materi tambahan punya indeks sendiri, tapi keduanya dinilai dengan statistik gabungan agar skornya setara.
-    const tokens = tokenPertanyaan(pertanyaan, (t) => this.indeks.has(t) || Boolean(this.tambahan?.indeks.has(t)));
+    const tokens = tokenPertanyaan(perjelasKode(String(pertanyaan)), (t) => this.indeks.has(t) || Boolean(this.tambahan?.indeks.has(t)));
     const sebutBpom = POLA_BPOM.test(pertanyaan);
     const urut = [...this.nilai_(tokens, batasBawah, this.tambahan, sebutBpom),
       ...(this.tambahan?.nilai_(tokens, batasBawah, this, sebutBpom) ?? [])].sort((a, b) => b.s - a.s);

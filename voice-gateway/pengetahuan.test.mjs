@@ -339,3 +339,18 @@ test('req_1_6 jendela kembali ke awal potongan bila tidak ada kata pertanyaan di
   assert.ok(jendela(teks, new Map([['garam', 5]])).startsWith('Awal potongan.'));
   assert.ok(jendela(teks, new Map()).startsWith('Awal potongan.'));
 });
+
+test('req_1_6 arti dan beda kode PIRT, MD, ML mengutip pasal yang menjelaskannya, bukan dokumen yang menyebut kodenya', () => {
+  const k = new Korpus();
+  k.tambah('mpasi.md', dok('Penggerebekan Produsen MPASI', '1', '2016',
+    'Pasal 1 Produk MPASI wajib memiliki izin edar MD atau ML, bukan nomor PIRT. Nomor PIRT dan MD produk ini tidak sah.'));
+  k.tambah('label.md', dok('Label Pangan Olahan', '31', '2018',
+    'Pasal 36 Pencantuman Nomor Izin Edar Pangan Olahan produk dalam negeri harus diawali dengan tulisan BPOM RI MD. Produk impor diawali '
+    + 'dengan tulisan BPOM RI ML. Pangan Olahan industri rumah tangga mencantumkan tulisan P-IRT.'));
+  k.selesai();
+  for (const q of ['Apa bedanya PIRT sama MD?', 'P-IRT itu apa ya', 'beda MD sama ML apa', 'apa arti kode MD di kemasan']) {
+    assert.equal(k.cari(q, 3, 0)[0]?.judul, 'Label Pangan Olahan', q);
+  }
+  assert.equal(k.cari('MPASI ini nomor PIRT-nya sah ga', 3, 0)[0]?.judul, 'Penggerebekan Produsen MPASI', 'bukan pertanyaan arti');
+  assert.notEqual(k.cari('apa bedanya MPASI 250 ml sama 500 ml', 3, 0)[0]?.judul, 'Label Pangan Olahan', '"250 ml" adalah volume');
+});
